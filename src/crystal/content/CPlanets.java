@@ -87,6 +87,8 @@ public class CPlanets {
         sectorSeed = 8888;
         allowWaves = true;
         orbitRadius = 60;
+        // 宇宙背景由本项目自行渲染；关闭原生轨道线，避免贯穿视野的灰色长线。
+        drawOrbit = false;
         allowLegacyLaunchPads = true;
         allowSectorInvasion = true;
         allowLaunchSchematics = true;

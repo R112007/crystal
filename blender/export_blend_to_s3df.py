@@ -83,17 +83,27 @@ GAME_COLORS = {
     "HullLight": "a6abb0",
     "HullBlue": "38444d",
     "Trim": "0d1014",
-    "Gold": "c2a26b",
-    "WarmWindow": "ffdca0",
-    "HotWindow": "fff4d6",
-    "EngineCyan": "8bdcff",
+    "Gold": "d9dee3",
+    "WarmWindow": "f8faff",
+    "HotWindow": "ffffff",
+    "TopLight": "8793a3",
+    "EngineCyan": "62c9ff",
     "EngineCore": "efffff",
     "PlasmaBlue": "79d8ff",
     "Ceramic": "c9ced0",
-    "Copper": "8f6845",
+    "Copper": "c4cbd1",
     "DeepBlue": "22384d",
-    "CargoOrange": "ffb05b",
-    "RingGlow": "f2cf8c",
+    "CargoOrange": "ffffff",
+    "RingGlow": "edf8ff",
+    "RingBlue": "32b8ff",
+}
+
+# S3DF alpha is normally 1.0 for opaque geometry. Dedicated lamp-band
+# materials use it as a stable gameplay material tag; BlenderModelShader still
+# renders every mesh opaque. This avoids fragile RGB-threshold lamp detection.
+MATERIAL_ALPHA_TAGS = {
+    "RingGlow": 0.22,
+    "RingBlue": 0.42,
 }
 
 
@@ -332,6 +342,10 @@ def material_color(material):
     return fallback_material_color(material)
 
 
+def material_alpha(material):
+    return MATERIAL_ALPHA_TAGS.get(material_name(material), 1.0)
+
+
 def safe_filename(value):
     name = value.replace("_", "-")
     name = re.sub(r"[^A-Za-z0-9.-]+", "-", name)
@@ -411,6 +425,7 @@ def export_collection(collection, meshes, output_path, origin):
                         if len(obj.material_slots) > 0 and polygon.material_index < len(obj.material_slots):
                             material = obj.material_slots[polygon.material_index].material
                         color = material_color(material)
+                        alpha = material_alpha(material)
 
                         for loop_index in triangle.loops:
                             source_vertex = mesh.vertices[mesh.loops[loop_index].vertex_index]
@@ -426,7 +441,7 @@ def export_collection(collection, meshes, output_path, origin):
                             vertex = (
                                 position.x, position.y, position.z,
                                 normal.x, normal.y, normal.z,
-                                color[0], color[1], color[2], 1.0,
+                                color[0], color[1], color[2], alpha,
                             )
                             if not all(math.isfinite(value) for value in vertex):
                                 raise ValueError(

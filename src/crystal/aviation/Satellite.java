@@ -277,8 +277,8 @@ public class Satellite {
 
     private void fallbackRenderPosition(float r) {
         renderX = planet.position.x + Mathf.cos(orbitAngle) * r;
-        renderY = planet.position.y + Mathf.sin(orbitAngle) * r * Mathf.cos(orbitTilt);
-        renderZ = planet.position.z + Mathf.sin(orbitAngle) * r * Mathf.sin(orbitTilt);
+        renderY = planet.position.y + Mathf.sin(orbitAngle) * r * Mathf.sin(orbitTilt);
+        renderZ = planet.position.z + Mathf.sin(orbitAngle) * r * Mathf.cos(orbitTilt);
     }
 
     /** 自动攻击逻辑：寻找绑定区块内的敌方目标并发射导弹。 */

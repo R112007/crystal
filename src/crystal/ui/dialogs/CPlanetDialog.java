@@ -84,6 +84,7 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
     public Table sectorTop = new Table(), notifs = new Table(), expandTable = new Table();
     public Label hoverLabel = new Label("");
+    public final SpaceSpeedControl spaceSpeedControl = new SpaceSpeedControl();
 
     private Texture[] planetTextures;
     private Element mainView;
@@ -465,6 +466,7 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
         }
         updateSelected();
         rebuildExpand();
+        spaceSpeedControl.toFront();
     }
 
     void clampZoom() {
@@ -907,6 +909,8 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
                         && mode == look && SatelliteManager.countForPlanet(state.planet) > 0),
 
                 new Table(c -> expandTable = c)).grow();
+        addChild(spaceSpeedControl);
+        spaceSpeedControl.toFront();
         rebuildExpand();
     }
 
@@ -1109,7 +1113,6 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
         }
 
         super.draw();
-
         SpaceFreeCamera.drawMobileControls(width, height);
 
         if (doBuffer) {
@@ -1949,6 +1952,195 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
         if (shouldHide)
             hide();
+    }
+
+    /**
+     * 自由视角移动速度控件。轨道与文字都在同一个 Scene 控件中，
+     * 避免行星渲染切换投影后把控件画到视口之外。
+     */
+    public class SpaceSpeedControl extends WidgetGroup{
+        private static final float minMultiplier = 0.1f;
+        private static final float maxMultiplier = 10f;
+        private final Color accent = Color.valueOf("66d9ff");
+        private final Color fillLow = Color.valueOf("174d70");
+        private final Color fillHigh = Color.valueOf("d6f6ff");
+        private final Label valueLabel = new Label("", Styles.outlineLabel);
+        private final Label maxLabel = new Label("10x", Styles.outlineLabel);
+        private final Label minLabel = new Label("0.1x", Styles.outlineLabel);
+        private int activePointer = -1;
+
+        public SpaceSpeedControl(){
+            setTransform(true);
+            touchable = Touchable.disabled;
+
+            valueLabel.setAlignment(Align.center);
+            valueLabel.setColor(Color.white);
+            valueLabel.setFontScale(0.88f);
+            valueLabel.touchable = Touchable.disabled;
+
+            maxLabel.setAlignment(Align.center);
+            maxLabel.setColor(Color.white);
+            maxLabel.setFontScale(0.72f);
+            maxLabel.touchable = Touchable.disabled;
+
+            minLabel.setAlignment(Align.center);
+            minLabel.setColor(Color.white);
+            minLabel.setFontScale(0.72f);
+            minLabel.touchable = Touchable.disabled;
+
+            addChild(maxLabel);
+            addChild(minLabel);
+            addChild(valueLabel);
+
+            addListener(new InputListener(){
+                @Override
+                public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button){
+                    if(!SpaceFreeCamera.active() || button != KeyCode.mouseLeft){
+                        return false;
+                    }
+                    activePointer = pointer;
+                    setFromLocalY(y);
+                    event.stop();
+                    return true;
+                }
+
+                @Override
+                public void touchDragged(InputEvent event, float x, float y, int pointer){
+                    if(pointer != activePointer) return;
+                    setFromLocalY(y);
+                    event.stop();
+                }
+
+                @Override
+                public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode button){
+                    if(pointer == activePointer){
+                        activePointer = -1;
+                        event.stop();
+                    }
+                }
+            });
+        }
+
+        @Override
+        public void act(float delta){
+            super.act(delta);
+
+            // 保持控件自身可见，否则 arc 会跳过它的 act，退出再进入自由视角时无法恢复。
+            visible = true;
+            boolean available = SpaceFreeCamera.active();
+            touchable = available ? Touchable.enabled : Touchable.disabled;
+            if(!available){
+                activePointer = -1;
+                return;
+            }
+
+            Element parent = this.parent;
+            if(parent == null || parent.getWidth() <= 0f || parent.getHeight() <= 0f) return;
+
+            float controlWidth = 190f;
+            float controlHeight = Mathf.clamp(parent.getHeight() * 0.40f, 300f, 650f);
+            float controlX = parent.getWidth() - controlWidth - 8f;
+            float controlY = Mathf.clamp(
+                (parent.getHeight() - controlHeight) * 0.52f,
+                72f,
+                Math.max(72f, parent.getHeight() - controlHeight - 72f)
+            );
+            setBounds(controlX, controlY, controlWidth, controlHeight);
+
+            String value = SpaceFreeCamera.speedMultiplierLabel();
+            if(!value.contentEquals(valueLabel.getText())){
+                valueLabel.setText(value);
+            }
+
+            float trackX = trackX();
+            float knobY = knobY();
+            valueLabel.setBounds(8f, knobY - 15f, 126f, 30f);
+            maxLabel.setBounds(trackX - 30f, getHeight() - 22f, 60f, 18f);
+            minLabel.setBounds(trackX - 34f, 2f, 68f, 18f);
+        }
+
+        @Override
+        public void draw(){
+            if(!SpaceFreeCamera.active()) return;
+            validate();
+            if(transform) applyTransform(computeTransform());
+
+            float trackX = trackX();
+            float top = trackTop();
+            float bottom = trackBottom();
+            float knobY = knobY();
+            float active = 1f;
+
+            Draw.color(Color.black, 0.64f);
+            Fill.rect(trackX, (top + bottom) * 0.5f, 34f, top - bottom + 22f);
+
+            Draw.color(Color.black, 0.94f);
+            Fill.rect(trackX, (top + bottom) * 0.5f, 10f, top - bottom);
+
+            // 填充条由深蓝向上渐变为亮青白，拖动时能直接看出当前倍率层级。
+            float fillHeight = Math.max(0f, knobY - bottom);
+            int fillSteps = Math.max(1, Mathf.ceil(fillHeight / 4f));
+            for(int i = 0; i < fillSteps; i++){
+                float low = i / (float)fillSteps;
+                float high = (i + 1) / (float)fillSteps;
+                float bright = (low + high) * 0.5f;
+                Tmp.c1.set(fillLow).lerp(accent, Mathf.clamp(bright * 1.8f));
+                Tmp.c1.lerp(fillHigh, Mathf.clamp((bright - 0.54f) * 2.2f));
+                Draw.color(Tmp.c1.a(active));
+                Fill.rect(
+                    trackX,
+                    bottom + fillHeight * (low + high) * 0.5f,
+                    10f,
+                    fillHeight * (high - low) + 0.5f
+                );
+            }
+
+            Draw.color(accent, active);
+            Lines.stroke(1.8f);
+            Lines.rect(trackX - 17f, bottom - 11f, 34f, top - bottom + 22f);
+            for(int i = 0; i <= 4; i++){
+                float tickY = bottom + (top - bottom) * i / 4f;
+                Lines.stroke(i == 0 || i == 4 ? 1.8f : 1f);
+                Lines.line(trackX - 22f, tickY, trackX - 13f, tickY);
+                Lines.line(trackX + 13f, tickY, trackX + 22f, tickY);
+            }
+
+            Draw.color(Color.black, 0.96f);
+            Fill.rect(trackX, knobY, 30f, 16f);
+            Draw.color(accent, active);
+            Lines.stroke(2.2f);
+            Lines.rect(trackX - 15f, knobY - 8f, 30f, 16f);
+            Fill.circle(trackX - 15f, knobY, 5.5f);
+            Fill.circle(trackX + 15f, knobY, 5.5f);
+
+            Draw.reset();
+            drawChildren();
+            if(transform) resetTransform();
+        }
+
+        private void setFromLocalY(float y){
+            float ratio = Mathf.clamp((y - trackBottom()) / Math.max(1f, trackTop() - trackBottom()));
+            SpaceFreeCamera.setSpeedMultiplier(minMultiplier * (float)Math.pow(
+                maxMultiplier / minMultiplier, ratio));
+        }
+
+        private float trackX(){
+            return getWidth() - 38f;
+        }
+
+        private float trackTop(){
+            return getHeight() - 24f;
+        }
+
+        private float trackBottom(){
+            return 24f;
+        }
+
+        private float knobY(){
+            float ratio = (float)(Math.log(SpaceFreeCamera.speedMultiplier() / minMultiplier)
+                / Math.log(maxMultiplier / minMultiplier));
+            return trackBottom() + (trackTop() - trackBottom()) * ratio;
+        }
     }
 
     public enum Mode {

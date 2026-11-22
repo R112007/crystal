@@ -12,13 +12,15 @@ import mindustry.graphics.*;
 import mindustry.graphics.g3d.*;
 import mindustry.type.*;
 
+import crystal.CVars;
 import crystal.aviation.*;
 
 import static mindustry.Vars.*;
 
 /**
  * 负责在星球/宇宙界面渲染轨道上的3D卫星。
- * 包含更精细的几何体：圆柱主体、可旋转太阳能板、天线、推进器、轨道环。
+ * 包含更精细的几何体：圆柱主体、可旋转太阳能板、天线和推进器。
+ * 轨道线由 Mindustry 原生行星渲染控制；当前星球在配置中关闭。
  */
 public class SatelliteRenderer{
     private static final Color bodyLight = Color.valueOf("e8e8e8");
@@ -58,17 +60,27 @@ public class SatelliteRenderer{
         VertexBatch3D batch = renderer.planets.batch;
         Camera3D cam = renderer.planets.cam;
         batch.proj(cam.combined);
+        Planet active = activePlanet();
+        if(active == null) return;
 
         for(Satellite s : SatelliteManager.satellites.values()){
-            if(!s.isDockMaster()) continue;
+            if(!s.isDockMaster() || s.planet != active) continue;
             // 若卫星位于星球背面（从相机看被星球本体遮挡），则跳过模型渲染
             if(isOccludedByPlanet(s, cam)) continue;
             drawSatellite(batch, s);
             drawDockedSatellites(batch, s);
-            drawOrbitRing(batch, s);
         }
 
         batch.flush(Gl.triangles);
+
+    }
+
+    private static Planet activePlanet(){
+        if(CVars.cui != null && CVars.cui.cplanet != null
+                && CVars.cui.cplanet.isShown() && CVars.cui.cplanet.state != null){
+            return CVars.cui.cplanet.state.planet;
+        }
+        return state.getPlanet();
     }
 
     /** 判断卫星是否被其所属星球本体遮挡。 */
@@ -297,25 +309,6 @@ public class SatelliteRenderer{
             tmp.set(spos).add(0, scale * 0.55f, 0);
             drawDish(batch, tmp, scale * 0.25f, glow);
             idx++;
-        }
-    }
-
-    static void drawOrbitRing(VertexBatch3D batch, Satellite s){
-        if(s.planet == null) return;
-        float r = s.planet.radius * s.orbitRadius;
-        int segments = 64;
-        float tilt = s.orbitTilt;
-        Color ring = glow.cpy().a(0.25f);
-        for(int i = 0; i < segments; i++){
-            float a1 = (i / (float)segments) * Mathf.PI2;
-            float a2 = ((i + 1) / (float)segments) * Mathf.PI2;
-            p1.set(s.planet.position).add(Mathf.cos(a1) * r, Mathf.sin(a1) * r * Mathf.cos(tilt), Mathf.sin(a1) * r * Mathf.sin(tilt));
-            p2.set(s.planet.position).add(Mathf.cos(a2) * r, Mathf.sin(a2) * r * Mathf.cos(tilt), Mathf.sin(a2) * r * Mathf.sin(tilt));
-            // 使用极细四边形模拟线
-            Vec3 dir = tmp.set(p2).sub(p1).nor().crs(tmp2.set(0, 1, 0)).nor().scl(r * 0.003f);
-            p3.set(p2).add(dir);
-            p4.set(p1).add(dir);
-            batch.quad(p1, p2, p3, p4, ring);
         }
     }
 

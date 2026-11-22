@@ -5,6 +5,7 @@ import arc.graphics.*;
 import arc.graphics.g3d.*;
 import arc.math.*;
 import arc.math.geom.*;
+import arc.struct.Seq;
 import arc.util.*;
 import crystal.CVars;
 import crystal.Crystal;
@@ -36,7 +37,8 @@ public final class SpaceFleetRenderer{
     private static final Color hullBlue = Color.valueOf("38444d");
     private static final Color trim = Color.valueOf("0d1014");
     private static final Color warmLight = Color.valueOf("ffe4ae");
-    private static final Color hotLight = Color.valueOf("fffaf0");
+    private static final Color hotLight = Color.valueOf("ffffff");
+    private static final Color engineAura = Color.valueOf("2f9fff");
     private static final Color engineBlue = Color.valueOf("58bfff");
     private static final Color engineCyan = Color.valueOf("8bdcff");
     private static final Color engineCore = Color.valueOf("efffff");
@@ -50,14 +52,14 @@ public final class SpaceFleetRenderer{
     private static final Vec3 sceneFront = new Vec3();
     private static final Vec3 sceneSide = new Vec3();
     private static final Vec3 sceneUp = new Vec3();
-    private static final Vec3 lightPoint = new Vec3();
-    private static final Vec3 beamFrom = new Vec3();
     private static final Vec3 flameStart = new Vec3();
     private static final Vec3 flameMid = new Vec3();
     private static final Vec3 flameEnd = new Vec3();
     private static final Vec3 flameDir = new Vec3();
     private static final Vec3 flameSideA = new Vec3();
     private static final Vec3 flameSideB = new Vec3();
+    private static final Vec3 flameSideC = new Vec3();
+    private static final Vec3 flameSideD = new Vec3();
     private static final Vec3 flameP0 = new Vec3();
     private static final Vec3 flameP1 = new Vec3();
     private static final Vec3 flameP2 = new Vec3();
@@ -108,7 +110,71 @@ public final class SpaceFleetRenderer{
                     CVars.cui.cplanet.show();
                 }
             }, 2f);
+            Events.run(mindustry.game.EventType.Trigger.update, () -> {
+                if(CVars.cui != null && CVars.cui.cplanet != null
+                    && Core.input.keyTap(arc.input.KeyCode.f8)){
+                    CVars.cui.cplanet.state.planet = CPlanets.lx;
+                    CVars.cui.cplanet.mode = CPlanetDialog.Mode.look;
+                    CVars.cui.cplanet.show();
+                }
+            });
         }
+    }
+
+    /**
+     * 按代码切换一艘星舰的造型。造型标识由 {@link #getShipSkins} 提供。
+     *
+     * <p>模型只在首次切换时从 S3DF 上传；之后直接替换当前模型的 GPU 网格
+     * 引用，不重建星舰实例或轨道状态。未知星舰、未知造型或模型加载失败时
+     * 返回 {@code false}，当前造型保持不变。
+     */
+    public static boolean setShipSkin(OrbitalStarship.Kind kind, String skinId){
+        OrbitalStarship ship = ship(kind);
+        if(ship == null) return false;
+
+        OrbitalStarship.Skin skin = ship.skin(skinId);
+        if(skin == null) return false;
+
+        BlenderModel selected = null;
+        if(blenderModels != null){
+            try{
+                selected = blenderModels.get(skin.modelPath);
+                if(selected == null){
+                    selected = blenderModels.load(skin.modelPath);
+                }
+            }catch(Throwable error){
+                Log.err("[SpaceFleet] Failed to load skin '@' for @.", skin.id, ship.name);
+                Log.err(error);
+                return false;
+            }
+        }
+
+        ship.applySkin(skin.id, selected);
+        return true;
+    }
+
+    public static String getShipSkin(OrbitalStarship.Kind kind){
+        OrbitalStarship ship = ship(kind);
+        return ship == null ? "" : ship.getSkinId();
+    }
+
+    public static Seq<String> getShipSkins(OrbitalStarship.Kind kind){
+        Seq<String> result = new Seq<>();
+        OrbitalStarship ship = ship(kind);
+        if(ship != null){
+            for(OrbitalStarship.Skin skin : ship.getSkins()){
+                result.add(skin.id);
+            }
+        }
+        return result;
+    }
+
+    private static OrbitalStarship ship(OrbitalStarship.Kind kind){
+        if(kind == null) return null;
+        for(OrbitalStarship ship : ships){
+            if(ship.kind == kind) return ship;
+        }
+        return null;
     }
 
     private static void render(){
@@ -156,6 +222,11 @@ public final class SpaceFleetRenderer{
         Gl.enable(Gl.cullFace);
         Gl.cullFace(Gl.back);
         Blending.normal.apply();
+        // 行星和区块网格共用 renderer.planets 的批次。舰体绘制把批次投影
+        // 改成了 camera * planetTransform；若不恢复，后续网格会使用舰体
+        // 投影而脱离星球表面。
+        batch.proj(camera.combined);
+        renderer.planets.projector.proj(camera.combined);
     }
 
     private static Planet activePlanet(){
@@ -241,11 +312,17 @@ public final class SpaceFleetRenderer{
             renderer = new BlenderModelRenderer();
             library = new BlenderModelLibrary(mod.root);
             for(OrbitalStarship ship : ships){
-                if(ship.modelPath.isEmpty()) continue;
-                BlenderModel model = library.load(ship.modelPath);
-                ship.setModel(model);
-                Log.info("[SpaceFleet] Loaded @ model: @ vertices", ship.name,
-                    model.vertexCount);
+                for(OrbitalStarship.Skin skin : ship.getSkins()){
+                    BlenderModel model = library.load(skin.modelPath);
+                    Log.info("[SpaceFleet] Loaded @ skin '@' model: @ vertices",
+                        ship.name, skin.id, model.vertexCount);
+                }
+                OrbitalStarship.Skin current = ship.currentSkin();
+                if(current != null){
+                    ship.applySkin(current.id, library.get(current.modelPath));
+                }else if(!ship.modelPath.isEmpty()){
+                    ship.setModel(library.load(ship.modelPath));
+                }
             }
             blenderModels = library;
             blenderRenderer = renderer;
@@ -363,7 +440,7 @@ public final class SpaceFleetRenderer{
         // 环形结构。
         ringY(b, 0.2f, 4.8f, 6.5f, 0.55f, 40, hullDark, hullMid);
         ringY(b, 0.2f, 6.7f, 7.15f, 0.2f, 40, trim, engineCyan);
-        ringY(b, -2.55f, 3.6f, 4.35f, 0.32f, 32, hullMid, warmLight);
+        ringY(b, -2.55f, 3.6f, 4.35f, 0.32f, 32, hullMid, hotLight);
 
         // 十字形超长挂架，四臂按段拼装，避免看起来只是四根方条。
         for(int arm = 0; arm < 4; arm++){
@@ -383,7 +460,7 @@ public final class SpaceFleetRenderer{
                     Math.abs(dx) * 0.42f + Math.abs(dz) * width * 0.7f,
                     0.1f,
                     Math.abs(dz) * 0.42f + Math.abs(dx) * width * 0.7f,
-                    warmLight);
+                    hotLight);
             }
 
             float tip = 20.2f;
@@ -401,7 +478,7 @@ public final class SpaceFleetRenderer{
         for(int i = 0; i < 24; i++){
             float angle = i * Mathf.PI2 / 24f + slowSpin * Mathf.degRad * 0.08f;
             box(b, Mathf.cos(angle) * 6.85f, 0.58f, Mathf.sin(angle) * 6.85f,
-                0.18f, 0.12f, 0.18f, i % 3 == 0 ? hotLight : warmLight);
+                0.18f, 0.12f, 0.18f, hotLight);
         }
     }
 
@@ -413,9 +490,6 @@ public final class SpaceFleetRenderer{
 
         if(showFleet){
             drawDreadnoughtEngineFlames(radius, elapsed);
-
-            drawDreadnoughtLights(radius, elapsed);
-            drawCarrierLights(radius, elapsed);
         }
 
         batch.flush(Gl.triangles);
@@ -426,39 +500,45 @@ public final class SpaceFleetRenderer{
     }
 
     private static void drawDreadnoughtEngineFlames(float radius, float elapsed){
-        // Blender 模型在无畏惧舰集合上应用了 (1.26, 1.08, 1.2) 非等比缩放，
-        // 因此尾焰必须从缩放后的四个喷口中心开始，而不是旧的模型内坐标。
+        // 当前 Blender 模型的原点直接作为导出坐标原点。四个喷口后缘位于
+        // z=-11.582；尾焰从这里沿局部 -Z 方向离开，不能继续使用旧模型坐标。
         float unit = radius * dreadnought.scale;
-        float nozzleZ = -21.06f;
+        float nozzleZ = -11.582f;
         int engine = 0;
         for(float side : new float[]{-1f, 1f}){
-            for(float y : new float[]{-0.4968f, 0.3672f}){
-                float x = side * 2.898f;
+            for(float y : new float[]{-2.14f, -1.16f}){
+                float x = side * 2.70f;
                 float phase = elapsed * 19.4f + engine * 1.73f;
-                float flare = 0.91f + Mathf.sin(phase) * 0.075f
-                    + Mathf.sin(phase * 1.83f + 0.8f) * 0.035f;
+                float flare = 0.96f + Mathf.sin(phase) * 0.065f
+                    + Mathf.sin(phase * 1.83f + 0.8f) * 0.028f;
                 float sway = 0.2f + Mathf.sin(phase * 0.47f + engine) * 0.13f;
-                float strength = 0.88f + Mathf.sin(phase * 1.37f) * 0.08f;
+                float strength = 1.02f + Mathf.sin(phase * 1.37f) * 0.07f;
 
                 dreadnought.projectLocal(flameStart, x, y, nozzleZ);
-                drawGlowDisc(flameStart, unit * 1.05f,
-                    tone(engineCore, 0.88f * strength));
-                drawGlowDisc(flameStart, unit * 3.25f,
-                    tone(engineBlue, 0.24f * strength));
+                drawGlowDisc(flameStart, unit * 1.32f,
+                    tone(engineCore, 1.16f * strength));
+                drawGlowDisc(flameStart, unit * 2.08f,
+                    tone(engineCyan, 0.60f * strength));
+                drawGlowDisc(flameStart, unit * 3.62f,
+                    tone(engineAura, 0.34f * strength));
 
-                drawEngineFlame(unit, x, y, nozzleZ, 11.9f * flare, 0.94f,
-                    sway, phase, engineBlue, 0.34f);
-                drawEngineFlame(unit, x, y, nozzleZ, 8.6f * flare, 0.62f,
-                    sway * 0.72f, phase + 0.7f, engineCyan, 0.63f);
-                drawEngineFlame(unit, x, y, nozzleZ, 5.8f * flare, 0.31f,
-                    sway * 0.38f, phase + 1.4f, engineCore, 0.92f);
+                drawEngineFlame(unit, x, y, nozzleZ, 16.4f * flare, 1.16f,
+                    sway, phase, engineAura, 0.50f);
+                drawEngineFlame(unit, x, y, nozzleZ, 14.0f * flare, 0.84f,
+                    sway * 0.79f, phase + 0.35f, engineBlue, 0.78f);
+                drawEngineFlame(unit, x, y, nozzleZ, 12.6f * flare, 0.66f,
+                    sway * 0.72f, phase + 0.7f, engineCyan, 1.00f);
+                drawEngineFlame(unit, x, y, nozzleZ, 9.0f * flare, 0.32f,
+                    sway * 0.38f, phase + 1.4f, engineCore, 1.20f);
+                drawEngineFlame(unit, x, y, nozzleZ, 6.0f * flare, 0.16f,
+                    sway * 0.2f, phase + 1.9f, engineCore, 1.38f);
 
                 dreadnought.projectLocal(flameEnd,
                     x + Mathf.sin(phase * 0.53f) * sway * 0.35f,
                     y + Mathf.cos(phase * 0.61f) * sway * 0.2f,
-                    nozzleZ - 12.6f * flare);
-                drawGlowDisc(flameEnd, unit * (0.18f + strength * 0.24f),
-                    tone(engineCyan, 0.36f * strength));
+                    nozzleZ - 16.4f * flare);
+                drawGlowDisc(flameEnd, unit * (0.12f + strength * 0.18f),
+                    tone(engineCyan, 0.38f * strength));
                 engine++;
             }
         }
@@ -498,6 +578,8 @@ public final class SpaceFleetRenderer{
         }
         flameSideA.nor();
         flameSideB.set(flameDir).crs(flameSideA).nor();
+        flameSideC.set(flameSideA).add(flameSideB).nor();
+        flameSideD.set(flameSideA).sub(flameSideB).nor();
 
         flameP0.set(from.x + flameSideA.x * width0,
             from.y + flameSideA.y * width0,
@@ -527,84 +609,36 @@ public final class SpaceFleetRenderer{
             to.z + flameSideB.z * width1);
         batch.quad(flameP0, flameP1, flameP2, flameP3,
             tone(color, intensity * 0.58f));
-    }
 
-    private static void drawDreadnoughtLights(float radius, float elapsed){
-        for(int i = 0; i < 8; i++){
-            float z = -11.2f + i * 3.35f;
-            float pulse = 0.78f + Mathf.sin(elapsed * 2.1f + i * 0.85f) * 0.12f;
-            drawShipPointLight(dreadnought, -5.12f, 0.78f, z,
-                radius * 0.0052f, radius * 0.015f, warmLight, pulse);
-            drawShipPointLight(dreadnought, 5.12f, 0.78f, z,
-                radius * 0.0052f, radius * 0.015f, warmLight, pulse);
-            drawShipPointLight(dreadnought, -4.05f, -1.38f, z + 0.65f,
-                radius * 0.0042f, radius * 0.012f, warmLight, pulse * 0.9f);
-            drawShipPointLight(dreadnought, 4.05f, -1.38f, z + 0.65f,
-                radius * 0.0042f, radius * 0.012f, warmLight, pulse * 0.9f);
-        }
-        for(float side : new float[]{-1f, 1f}){
-            drawShipPointLight(dreadnought, side * 2.38f, 2.82f, 2.8f,
-                radius * 0.0055f, radius * 0.017f, hotLight,
-                0.75f + Mathf.sin(elapsed * 2.5f + side) * 0.12f);
-            drawShipPointLight(dreadnought, side * 2.42f, 0.55f, 12.2f,
-                radius * 0.0045f, radius * 0.014f, hotLight, 0.72f);
-        }
-        drawShipPointLight(dreadnought, 0f, 5.5f, 2.8f,
-            radius * 0.007f, radius * 0.022f, hotLight,
-            0.8f + Mathf.sin(elapsed * 2.8f) * 0.12f);
-        drawShipPointLight(dreadnought, 0f, 2.58f, 10.7f,
-            radius * 0.0055f, radius * 0.017f, engineCyan, 0.75f);
-    }
+        flameP0.set(from.x + flameSideC.x * width0 * 0.78f,
+            from.y + flameSideC.y * width0 * 0.78f,
+            from.z + flameSideC.z * width0 * 0.78f);
+        flameP1.set(from.x - flameSideC.x * width0 * 0.78f,
+            from.y - flameSideC.y * width0 * 0.78f,
+            from.z - flameSideC.z * width0 * 0.78f);
+        flameP2.set(to.x - flameSideC.x * width1 * 0.78f,
+            to.y - flameSideC.y * width1 * 0.78f,
+            to.z - flameSideC.z * width1 * 0.78f);
+        flameP3.set(to.x + flameSideC.x * width1 * 0.78f,
+            to.y + flameSideC.y * width1 * 0.78f,
+            to.z + flameSideC.z * width1 * 0.78f);
+        batch.quad(flameP0, flameP1, flameP2, flameP3,
+            tone(color, intensity * 0.42f));
 
-    private static void drawCarrierLights(float radius, float elapsed){
-        // 主环窗口与十字臂导航灯。尺寸与模型局部尺度匹配，远近都会保持可读。
-        for(int i = 0; i < 12; i++){
-            float angle = i * Mathf.PI2 / 12f;
-            float pulse = 0.72f + Mathf.sin(elapsed * 2.8f + i * 0.74f) * 0.18f;
-            drawShipPointLight(carrier,
-                Mathf.cos(angle) * 8.55f, 0.2f, Mathf.sin(angle) * 8.55f,
-                radius * 0.0058f, radius * 0.017f,
-                i % 3 == 0 ? hotLight : warmLight, pulse);
-        }
-
-        for(int arm = 0; arm < 4; arm++){
-            float angle = arm * Mathf.PI2 / 4f;
-            float dx = Mathf.cos(angle);
-            float dz = Mathf.sin(angle);
-            for(int step = 0; step < 5; step++){
-                float distance = 11.5f + step * 3.7f;
-                float pulse = 0.7f + Mathf.sin(elapsed * 2.3f + arm * 1.2f + step * 0.63f) * 0.18f;
-                drawShipPointLight(carrier, dx * distance, 0.38f, dz * distance,
-                    radius * 0.0049f, radius * 0.014f,
-                    step == 4 ? hotLight : warmLight, pulse);
-            }
-            drawShipPointLight(carrier, dx * 28.9f, 0.18f, dz * 28.9f,
-                radius * 0.0075f, radius * 0.024f, engineCyan,
-                0.68f + Mathf.sin(elapsed * 3.1f + arm) * 0.22f);
-        }
-
-        // 底部环形灯光强化“舰底朝向行星”的轮廓。
-        for(int i = 0; i < 8; i++){
-            float angle = i * Mathf.PI2 / 8f;
-            float pulse = 0.7f + Mathf.sin(elapsed * 2.7f + i * 0.9f) * 0.2f;
-            drawShipPointLight(carrier,
-                Mathf.cos(angle) * 5.15f, -3.25f, Mathf.sin(angle) * 5.15f,
-                radius * 0.005f, radius * 0.015f, warmLight, pulse);
-        }
-
-        carrier.projectLocal(beamFrom, 0f, carrier.emitterLocalY, 0f);
-        float emitterPulse = 0.72f + Mathf.sin(elapsed * 4.2f) * 0.12f;
-        drawGlowDisc(beamFrom, radius * 0.018f, tone(hotLight, emitterPulse));
-        drawGlowDisc(beamFrom, radius * 0.052f, tone(warmLight, 0.3f * emitterPulse));
-    }
-
-    private static void drawShipPointLight(OrbitalStarship ship, float x, float y, float z,
-                                           float coreSize, float haloSize,
-                                           Color color, float intensity){
-        ship.projectLocal(lightPoint, x, y, z);
-        float strength = Mathf.clamp(intensity, 0.2f, 1f);
-        drawGlowDisc(lightPoint, coreSize * 1.35f, tone(color, strength));
-        drawGlowDisc(lightPoint, haloSize * 1.65f, tone(color, strength * 0.24f));
+        flameP0.set(from.x + flameSideD.x * width0 * 0.72f,
+            from.y + flameSideD.y * width0 * 0.72f,
+            from.z + flameSideD.z * width0 * 0.72f);
+        flameP1.set(from.x - flameSideD.x * width0 * 0.72f,
+            from.y - flameSideD.y * width0 * 0.72f,
+            from.z - flameSideD.z * width0 * 0.72f);
+        flameP2.set(to.x - flameSideD.x * width1 * 0.72f,
+            to.y - flameSideD.y * width1 * 0.72f,
+            to.z - flameSideD.z * width1 * 0.72f);
+        flameP3.set(to.x + flameSideD.x * width1 * 0.72f,
+            to.y + flameSideD.y * width1 * 0.72f,
+            to.z + flameSideD.z * width1 * 0.72f);
+        batch.quad(flameP0, flameP1, flameP2, flameP3,
+            tone(color, intensity * 0.36f));
     }
 
     private static void drawGlowDisc(Vec3 center, float size, Color color){

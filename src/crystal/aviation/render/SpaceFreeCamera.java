@@ -25,12 +25,15 @@ public final class SpaceFreeCamera{
     private static final float turnSpeed = 90f;
     private static final float mobileDeadZone = 0.12f;
     private static final float mobileLookSensitivity = 0.18f;
+    private static final float minSpeedMultiplier = 0.1f;
+    private static final float maxSpeedMultiplier = 10f;
 
     private static final Vec3 position = new Vec3();
     private static final Vec3 direction = new Vec3(0f, 0f, 1f);
     private static final Vec3 right = new Vec3();
     private static final Vec3 up = new Vec3();
     private static final Vec3 movement = new Vec3();
+    private static final Mat uiTransform = new Mat().idt();
 
     private static boolean active;
     private static float yaw;
@@ -42,6 +45,7 @@ public final class SpaceFreeCamera{
     private static float joystickVisualX, joystickVisualY;
     private static float joystickMoveX, joystickMoveY;
     private static float lookLastX, lookLastY;
+    private static float speedMultiplier = 1f;
 
     private SpaceFreeCamera(){
     }
@@ -69,6 +73,18 @@ public final class SpaceFreeCamera{
 
     public static boolean mobileActive(){
         return mobile && active;
+    }
+
+    public static float speedMultiplier(){
+        return speedMultiplier;
+    }
+
+    public static String speedMultiplierLabel(){
+        return String.format(java.util.Locale.ROOT, "%.2fx", speedMultiplier);
+    }
+
+    public static void setSpeedMultiplier(float value){
+        speedMultiplier = Mathf.clamp(value, minSpeedMultiplier, maxSpeedMultiplier);
     }
 
     private static void update(){
@@ -117,6 +133,7 @@ public final class SpaceFreeCamera{
 
         if(!movement.isZero()){
             float speed = Math.max(0.8f, dialog.state.planet.radius * 0.9f);
+            speed *= speedMultiplier;
             if(fast) speed *= 3.2f;
             float movementAmount = Math.min(1f, movement.len());
             position.add(movement.nor().scl(speed * dt * movementAmount));
@@ -170,7 +187,9 @@ public final class SpaceFreeCamera{
      * @return whether this camera consumed the pointer
      */
     public static boolean mobileTouchDown(float stageX, float stageY, int pointer, float width, float height){
-        if(!mobileActive() || width <= 0f || height <= 0f) return false;
+        if(!active || width <= 0f || height <= 0f) return false;
+
+        if(!mobileActive()) return false;
 
         float radius = joystickRadius(width, height);
         float centerX = joystickCenterX(width, height);
@@ -261,6 +280,16 @@ public final class SpaceFreeCamera{
 
     public static void drawMobileControls(float width, float height){
         if(!mobileActive() || width <= 0f || height <= 0f) return;
+
+        // CPlanetDialog restores the planet projection while drawing its
+        // contents. Reset both matrices before drawing the mobile joystick.
+        Draw.flush();
+        Draw.proj(Core.scene.getCamera());
+        Draw.trans(uiTransform);
+        drawJoystick(width, height);
+    }
+
+    private static void drawJoystick(float width, float height){
 
         float radius = joystickRadius(width, height);
         float centerX = joystickCenterX(width, height);

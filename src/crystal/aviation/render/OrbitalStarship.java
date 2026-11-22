@@ -3,6 +3,7 @@ package crystal.aviation.render;
 import arc.math.Mathf;
 import arc.graphics.g3d.*;
 import arc.math.geom.*;
+import arc.struct.Seq;
 import crystal.blender.*;
 
 /**
@@ -18,6 +19,19 @@ public final class OrbitalStarship{
         carrier
     }
 
+    /** 可从代码切换的舰体造型；模型路径相对于模组根目录。 */
+    public static final class Skin{
+        public final String id;
+        public final String displayName;
+        public final String modelPath;
+
+        public Skin(String id, String displayName, String modelPath){
+            this.id = id;
+            this.displayName = displayName;
+            this.modelPath = modelPath;
+        }
+    }
+
     public final String name;
     public final Kind kind;
     public final Mat3D transform = new Mat3D();
@@ -28,6 +42,8 @@ public final class OrbitalStarship{
 
     /** Blender 模型相对模组根目录的路径。为空时使用程序化模型。 */
     public String modelPath = "";
+    private final Seq<Skin> skins = new Seq<>();
+    private String skinId = "";
     /** 轨道角度，单位为度。 */
     public float orbitAngle;
     /** 轨道角速度，单位为度/秒。 */
@@ -70,12 +86,73 @@ public final class OrbitalStarship{
         return this;
     }
 
+    /**
+     * 注册一个可由代码切换的造型。第一个注册项会成为初始造型。
+     */
+    public OrbitalStarship addSkin(String id, String displayName, String modelPath){
+        if(id == null || id.trim().isEmpty()){
+            throw new IllegalArgumentException("Ship skin id cannot be empty.");
+        }
+        if(modelPath == null || modelPath.trim().isEmpty()){
+            throw new IllegalArgumentException("Ship skin model path cannot be empty.");
+        }
+        if(skin(id) != null){
+            throw new IllegalArgumentException("Duplicate ship skin id: " + id);
+        }
+
+        Skin skin = new Skin(
+            id.trim(),
+            displayName == null || displayName.trim().isEmpty() ? id.trim() : displayName.trim(),
+            modelPath.trim()
+        );
+        skins.add(skin);
+        if(skinId.isEmpty()) setSkin(skin.id);
+        return this;
+    }
+
+    /** 只修改当前造型选择，不自行加载 GPU 模型。 */
+    public OrbitalStarship setSkin(String id){
+        Skin selected = skin(id);
+        if(selected == null){
+            throw new IllegalArgumentException("Unknown skin '" + id + "' for " + name);
+        }
+        skinId = selected.id;
+        modelPath = selected.modelPath;
+        return this;
+    }
+
+    public Skin skin(String id){
+        if(id == null) return null;
+        for(Skin skin : skins){
+            if(skin.id.equals(id)) return skin;
+        }
+        return null;
+    }
+
+    public Skin currentSkin(){
+        return skin(skinId);
+    }
+
+    public String getSkinId(){
+        return skinId;
+    }
+
+    public Seq<Skin> getSkins(){
+        return skins;
+    }
+
     public OrbitalStarship setModel(BlenderModel model){
         this.model = model;
         if(model != null){
             modelRadius = model.radius;
         }
         return this;
+    }
+
+    /** 原子地切换造型和对应模型，避免一帧内路径与网格不一致。 */
+    public OrbitalStarship applySkin(String id, BlenderModel model){
+        setSkin(id);
+        return setModel(model);
     }
 
     public OrbitalStarship setOrbit(float angle, float speed, float height, float radiusScale){
