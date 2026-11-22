@@ -1,0 +1,75 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by arc.util.SharedLibraryLoader in an unnamed module (file:/C:/Users/18287/Desktop/mdt/jre/desktop.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+[I] [Core] Initialized SDL v2.32.8
+[I] [Audio] Initialized SoLoud 20260903 using MiniAudio at 44100hz / 441 samples / 2 channels
+[I] [GL] Version: OpenGL 4.6.0 / NVIDIA Corporation / NVIDIA GeForce RTX 5060 Laptop GPU/PCIe/SSE2 / 4.6.0 NVIDIA 592.54
+[I] [GL] Max texture size: 32768
+[I] [GL] Using OpenGL 3 API.
+[I] [GL] Total available VRAM: 8.3 GB
+[I] [JAVA] Version: 25.0.1
+[I] [RAM] Available: 4.2 GB
+[I] [Mindustry] Version: 160.7
+[I] Start to Loaded Crystal Mod Constructor.
+[I] Loading mod: crystal
+[I] Start to Load Contents
+[I] Have Loaded All Contents!
+[I] �����鲨����������ʼ����ɣ���ǰ������������0
+[I] [MagicWaves] wave info dialog replaced.
+[I] [SpaceFleet] Loaded �ǽ�1 skin 'reforged' model: 218532 vertices
+[I] [SpaceFleet] Loaded �ǽ�1 skin 'legacy' model: 524220 vertices
+[I] [SpaceFleet] Loaded �ǽ�2 skin 'reforged' model: 719232 vertices
+[I] [SpaceFleet] Loaded �ǽ�2 skin 'legacy' model: 847440 vertices
+[I] ��ʷ���������ɣ���Ÿ�ʽ������,����
+[I] �ɽ�״̬������ɣ�����ɶɽ٣�0��
+[I] playerMagicPower5.899999
+[I] ��ǰ���þ����ѱ��棺��
+[I] ��ǰ���þ����ѱ��棺��,����
+[I] ��ǰ�������Ϊ�����ϣ���ǰ������5.899999
+[I] ��·: false
+[I] [Crystal] �ҵ� mod: name=crystal, root=C:/Users/18287/IdeaProjects/crystal
+[I] [PlotBundle] �Ѽ��� 130 �������ı�: C:/Users/18287/IdeaProjects/crystal/plot/plot.properties
+[I] [Crystal] plot bundle �������: PlotBundle[name=plot, size=130, parent=false]
+[E] R happy ����û��ע��
+[E] R happy ����û��ע��
+[E] R confused ����û��ע��
+[E] ������ confused ����û��ע��
+[E]  wuyu ����û��ע��
+[E] ������ confused ����û��ע��
+[E] R expected ����û��ע��
+[E] R confused ����û��ע��
+[E] R cautious ����û��ע��
+[E] R angry ����û��ע��
+[E] R angry ����û��ע��
+[E] Failed to fetch community servers: java.net.SocketException: Connection reset
+	at java.base/sun.nio.ch.NioSocketImpl.implRead(Unknown Source)
+	at java.base/sun.nio.ch.NioSocketImpl.read(Unknown Source)
+	at java.base/sun.nio.ch.NioSocketImpl$1.read(Unknown Source)
+	at java.base/java.net.Socket$SocketInputStream.implRead(Unknown Source)
+	at java.base/java.net.Socket$SocketInputStream.read(Unknown Source)
+	at java.base/sun.security.ssl.SSLSocketInputRecord.read(Unknown Source)
+	at java.base/sun.security.ssl.SSLSocketInputRecord.readHeader(Unknown Source)
+	at java.base/sun.security.ssl.SSLSocketInputRecord.decode(Unknown Source)
+	at java.base/sun.security.ssl.SSLTransport.decode(Unknown Source)
+	at java.base/sun.security.ssl.SSLSocketImpl.decode(Unknown Source)
+	at java.base/sun.security.ssl.SSLSocketImpl.readHandshakeRecord(Unknown Source)
+	at java.base/sun.security.ssl.SSLSocketImpl.startHandshake(Unknown Source)
+	at java.base/sun.security.ssl.SSLSocketImpl.startHandshake(Unknown Source)
+	at java.base/sun.net.www.protocol.https.HttpsClient.afterConnect(Unknown Source)
+	at java.base/sun.net.www.protocol.https.AbstractDelegateHttpsURLConnection.connect(Unknown Source)
+	at java.base/sun.net.www.protocol.https.HttpsURLConnectionImpl.connect(Unknown Source)
+	at arc.util.Http$HttpRequest.block(Http.java:294)
+	at arc.util.Http$HttpRequest.lambda$submit$0(Http.java:240)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Unknown Source)
+	at java.base/java.util.concurrent.FutureTask.run(Unknown Source)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(Unknown Source)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(Unknown Source)
+	at java.base/java.lang.Thread.run(Unknown Source)
+
+[E] R surprise ����û��ע��
+[I] �����������������jianglindian-events
+[I] [FaBaoHUD] trigger size=24.0x30.0 mobile=false portrait=false
+[I] Total time to load: 3570ms
+[I] [SpaceFreeCamera] enabled

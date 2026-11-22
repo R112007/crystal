@@ -38,8 +38,6 @@ public final class SpaceFleetRenderer{
     private static final Color trim = Color.valueOf("0d1014");
     private static final Color warmLight = Color.valueOf("ffe4ae");
     private static final Color hotLight = Color.valueOf("ffffff");
-    private static final Color engineAura = Color.valueOf("2f9fff");
-    private static final Color engineBlue = Color.valueOf("58bfff");
     private static final Color engineCyan = Color.valueOf("8bdcff");
     private static final Color engineCore = Color.valueOf("efffff");
 
@@ -52,20 +50,6 @@ public final class SpaceFleetRenderer{
     private static final Vec3 sceneFront = new Vec3();
     private static final Vec3 sceneSide = new Vec3();
     private static final Vec3 sceneUp = new Vec3();
-    private static final Vec3 flameStart = new Vec3();
-    private static final Vec3 flameMid = new Vec3();
-    private static final Vec3 flameEnd = new Vec3();
-    private static final Vec3 flameDir = new Vec3();
-    private static final Vec3 flameSideA = new Vec3();
-    private static final Vec3 flameSideB = new Vec3();
-    private static final Vec3 flameSideC = new Vec3();
-    private static final Vec3 flameSideD = new Vec3();
-    private static final Vec3 flameP0 = new Vec3();
-    private static final Vec3 flameP1 = new Vec3();
-    private static final Vec3 flameP2 = new Vec3();
-    private static final Vec3 flameP3 = new Vec3();
-
-    private static final Vec3 axisX = new Vec3();
     private static final Vec3 workA = new Vec3();
     private static final Vec3 workB = new Vec3();
     private static final Vec3 workC = new Vec3();
@@ -213,8 +197,6 @@ public final class SpaceFleetRenderer{
         }
 
         batch.flush(Gl.triangles);
-
-        drawEffects(planet.radius, elapsed, showFleet);
 
         // 接下来 PlanetRenderer 会继续绘制行星，必须恢复不透明 3D 状态。
         Gl.depthMask(true);
@@ -479,183 +461,6 @@ public final class SpaceFleetRenderer{
             float angle = i * Mathf.PI2 / 24f + slowSpin * Mathf.degRad * 0.08f;
             box(b, Mathf.cos(angle) * 6.85f, 0.58f, Mathf.sin(angle) * 6.85f,
                 0.18f, 0.12f, 0.18f, hotLight);
-        }
-    }
-
-    private static void drawEffects(float radius, float elapsed, boolean showFleet){
-        setPlanetProjection(renderer.planets.cam);
-        Gl.depthMask(false);
-        Gl.disable(Gl.cullFace);
-        Blending.additive.apply();
-
-        if(showFleet){
-            drawDreadnoughtEngineFlames(radius, elapsed);
-        }
-
-        batch.flush(Gl.triangles);
-        Gl.depthMask(true);
-        Gl.enable(Gl.cullFace);
-        Gl.cullFace(Gl.back);
-        Blending.normal.apply();
-    }
-
-    private static void drawDreadnoughtEngineFlames(float radius, float elapsed){
-        // 当前 Blender 模型的原点直接作为导出坐标原点。四个喷口后缘位于
-        // z=-11.582；尾焰从这里沿局部 -Z 方向离开，不能继续使用旧模型坐标。
-        float unit = radius * dreadnought.scale;
-        float nozzleZ = -11.582f;
-        int engine = 0;
-        for(float side : new float[]{-1f, 1f}){
-            for(float y : new float[]{-2.14f, -1.16f}){
-                float x = side * 2.70f;
-                float phase = elapsed * 19.4f + engine * 1.73f;
-                float flare = 0.96f + Mathf.sin(phase) * 0.065f
-                    + Mathf.sin(phase * 1.83f + 0.8f) * 0.028f;
-                float sway = 0.2f + Mathf.sin(phase * 0.47f + engine) * 0.13f;
-                float strength = 1.02f + Mathf.sin(phase * 1.37f) * 0.07f;
-
-                dreadnought.projectLocal(flameStart, x, y, nozzleZ);
-                drawGlowDisc(flameStart, unit * 1.32f,
-                    tone(engineCore, 1.16f * strength));
-                drawGlowDisc(flameStart, unit * 2.08f,
-                    tone(engineCyan, 0.60f * strength));
-                drawGlowDisc(flameStart, unit * 3.62f,
-                    tone(engineAura, 0.34f * strength));
-
-                drawEngineFlame(unit, x, y, nozzleZ, 16.4f * flare, 1.16f,
-                    sway, phase, engineAura, 0.50f);
-                drawEngineFlame(unit, x, y, nozzleZ, 14.0f * flare, 0.84f,
-                    sway * 0.79f, phase + 0.35f, engineBlue, 0.78f);
-                drawEngineFlame(unit, x, y, nozzleZ, 12.6f * flare, 0.66f,
-                    sway * 0.72f, phase + 0.7f, engineCyan, 1.00f);
-                drawEngineFlame(unit, x, y, nozzleZ, 9.0f * flare, 0.32f,
-                    sway * 0.38f, phase + 1.4f, engineCore, 1.20f);
-                drawEngineFlame(unit, x, y, nozzleZ, 6.0f * flare, 0.16f,
-                    sway * 0.2f, phase + 1.9f, engineCore, 1.38f);
-
-                dreadnought.projectLocal(flameEnd,
-                    x + Mathf.sin(phase * 0.53f) * sway * 0.35f,
-                    y + Mathf.cos(phase * 0.61f) * sway * 0.2f,
-                    nozzleZ - 16.4f * flare);
-                drawGlowDisc(flameEnd, unit * (0.12f + strength * 0.18f),
-                    tone(engineCyan, 0.38f * strength));
-                engine++;
-            }
-        }
-    }
-
-    private static void drawEngineFlame(float unit, float x, float y, float z,
-                                        float length, float width,
-                                        float sway, float phase,
-                                        Color color, float intensity){
-        float midSway = Mathf.sin(phase * 0.91f) * sway;
-        float tailSway = Mathf.cos(phase * 0.57f + 0.6f) * sway * 0.72f;
-        float midY = Mathf.cos(phase * 0.73f) * sway * 0.22f;
-
-        dreadnought.projectLocal(flameStart, x, y, z);
-        dreadnought.projectLocal(flameMid, x + midSway, y + midY,
-            z - length * 0.42f);
-        dreadnought.projectLocal(flameEnd, x - tailSway, y - midY * 0.45f,
-            z - length);
-
-        drawFlameSegment(flameStart, flameMid, width * unit,
-            width * unit * 0.62f, color, intensity);
-        drawFlameSegment(flameMid, flameEnd, width * unit * 0.62f,
-            width * unit * 0.055f, color, intensity * 0.72f);
-    }
-
-    private static void drawFlameSegment(Vec3 from, Vec3 to,
-                                         float width0, float width1,
-                                         Color color, float intensity){
-        flameDir.set(to).sub(from);
-        if(flameDir.isZero()) return;
-        flameDir.nor();
-
-        flameSideA.set(flameDir).crs(camFront);
-        if(flameSideA.isZero()){
-            flameSideA.set(flameDir).crs(axisX);
-            if(flameSideA.isZero()) flameSideA.set(Vec3.Y).crs(flameDir);
-        }
-        flameSideA.nor();
-        flameSideB.set(flameDir).crs(flameSideA).nor();
-        flameSideC.set(flameSideA).add(flameSideB).nor();
-        flameSideD.set(flameSideA).sub(flameSideB).nor();
-
-        flameP0.set(from.x + flameSideA.x * width0,
-            from.y + flameSideA.y * width0,
-            from.z + flameSideA.z * width0);
-        flameP1.set(from.x - flameSideA.x * width0,
-            from.y - flameSideA.y * width0,
-            from.z - flameSideA.z * width0);
-        flameP2.set(to.x - flameSideA.x * width1,
-            to.y - flameSideA.y * width1,
-            to.z - flameSideA.z * width1);
-        flameP3.set(to.x + flameSideA.x * width1,
-            to.y + flameSideA.y * width1,
-            to.z + flameSideA.z * width1);
-        batch.quad(flameP0, flameP1, flameP2, flameP3, tone(color, intensity));
-
-        flameP0.set(from.x + flameSideB.x * width0,
-            from.y + flameSideB.y * width0,
-            from.z + flameSideB.z * width0);
-        flameP1.set(from.x - flameSideB.x * width0,
-            from.y - flameSideB.y * width0,
-            from.z - flameSideB.z * width0);
-        flameP2.set(to.x - flameSideB.x * width1,
-            to.y - flameSideB.y * width1,
-            to.z - flameSideB.z * width1);
-        flameP3.set(to.x + flameSideB.x * width1,
-            to.y + flameSideB.y * width1,
-            to.z + flameSideB.z * width1);
-        batch.quad(flameP0, flameP1, flameP2, flameP3,
-            tone(color, intensity * 0.58f));
-
-        flameP0.set(from.x + flameSideC.x * width0 * 0.78f,
-            from.y + flameSideC.y * width0 * 0.78f,
-            from.z + flameSideC.z * width0 * 0.78f);
-        flameP1.set(from.x - flameSideC.x * width0 * 0.78f,
-            from.y - flameSideC.y * width0 * 0.78f,
-            from.z - flameSideC.z * width0 * 0.78f);
-        flameP2.set(to.x - flameSideC.x * width1 * 0.78f,
-            to.y - flameSideC.y * width1 * 0.78f,
-            to.z - flameSideC.z * width1 * 0.78f);
-        flameP3.set(to.x + flameSideC.x * width1 * 0.78f,
-            to.y + flameSideC.y * width1 * 0.78f,
-            to.z + flameSideC.z * width1 * 0.78f);
-        batch.quad(flameP0, flameP1, flameP2, flameP3,
-            tone(color, intensity * 0.42f));
-
-        flameP0.set(from.x + flameSideD.x * width0 * 0.72f,
-            from.y + flameSideD.y * width0 * 0.72f,
-            from.z + flameSideD.z * width0 * 0.72f);
-        flameP1.set(from.x - flameSideD.x * width0 * 0.72f,
-            from.y - flameSideD.y * width0 * 0.72f,
-            from.z - flameSideD.z * width0 * 0.72f);
-        flameP2.set(to.x - flameSideD.x * width1 * 0.72f,
-            to.y - flameSideD.y * width1 * 0.72f,
-            to.z - flameSideD.z * width1 * 0.72f);
-        flameP3.set(to.x + flameSideD.x * width1 * 0.72f,
-            to.y + flameSideD.y * width1 * 0.72f,
-            to.z + flameSideD.z * width1 * 0.72f);
-        batch.quad(flameP0, flameP1, flameP2, flameP3,
-            tone(color, intensity * 0.36f));
-    }
-
-    private static void drawGlowDisc(Vec3 center, float size, Color color){
-        workA.set(camFront).crs(Vec3.Y);
-        if(workA.isZero()) workA.set(Vec3.X);
-        workA.nor();
-        workB.set(camFront).crs(workA).nor();
-
-        int segments = 10;
-        for(int i = 0; i < segments; i++){
-            float a0 = i * Mathf.PI2 / segments;
-            float a1 = (i + 1) * Mathf.PI2 / segments;
-            workC.set(center).add(workD.set(workA).scl(Mathf.cos(a0) * size))
-                .add(workE.set(workB).scl(Mathf.sin(a0) * size));
-            workF.set(center).add(workD.set(workA).scl(Mathf.cos(a1) * size))
-                .add(workE.set(workB).scl(Mathf.sin(a1) * size));
-            batch.tri(center, workC, workF, color);
         }
     }
 
