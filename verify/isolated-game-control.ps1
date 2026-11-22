@@ -7,8 +7,8 @@ param(
         "dragActive",
         "scrollActive", "skipDialogue", "typeActive", "typeDialog", "submitDialog",
         "submitDialogActive",
-        "inspectDialog",
-        "key", "keyActive")]
+        "inspectDialog", "list",
+        "key", "keyActive", "probeActive")]
     [Parameter(Mandatory = $true)]
     [string] $Action,
 
@@ -84,6 +84,9 @@ public static class IsolatedGameControlNative
     public static extern bool ShowWindow(IntPtr hwnd, int command);
 
     [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hwnd);
 
     [DllImport("user32.dll")]
@@ -118,6 +121,21 @@ public static class IsolatedGameControlNative
 
     [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll")]
+    public static extern bool GetCursorPos(out POINT point);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(POINT point);
+
+    [DllImport("user32.dll")]
+    public static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+
+    [DllImport("user32.dll")]
+    public static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
 
     [DllImport("user32.dll")]
     public static extern void mouse_event(
@@ -178,6 +196,46 @@ public static class IsolatedGameControlNative
             CloseDesktop(desktop);
         }
         return found.Handle == IntPtr.Zero ? null : found;
+    }
+
+    public static string DescribeDesktopWindows(string desktopName)
+    {
+        IntPtr desktop = OpenDesktop(desktopName, 0, false, 0x0001);
+        if (desktop == IntPtr.Zero) return "desktop=unavailable";
+
+        var result = new StringBuilder();
+        try
+        {
+            EnumDesktopWindows(desktop, (hwnd, value) =>
+            {
+                var title = new StringBuilder(256);
+                var className = new StringBuilder(256);
+                RECT rect;
+                uint processId;
+                GetWindowText(hwnd, title, title.Capacity);
+                GetClassName(hwnd, className, className.Capacity);
+                GetWindowThreadProcessId(hwnd, out processId);
+                bool hasRect = GetWindowRect(hwnd, out rect);
+                result.Append("hwnd=").Append(hwnd)
+                    .Append(" pid=").Append(processId)
+                    .Append(" visible=").Append(IsWindowVisible(hwnd))
+                    .Append(" class=").Append(className)
+                    .Append(" text=").Append(title)
+                    .Append(" rect=");
+                if (hasRect)
+                    result.Append(rect.Left).Append(',').Append(rect.Top)
+                        .Append(',').Append(rect.Right).Append(',').Append(rect.Bottom);
+                else
+                    result.Append("unavailable");
+                result.AppendLine();
+                return true;
+            }, IntPtr.Zero);
+        }
+        finally
+        {
+            CloseDesktop(desktop);
+        }
+        return result.ToString();
     }
 
     public static IntPtr FindWindowByTitle(
@@ -337,6 +395,9 @@ $currentThread = [IsolatedGameControlNative]::GetCurrentThreadId()
 Start-Sleep -Milliseconds 250
 
 switch ($Action) {
+    "list" {
+        $typeResult = [IsolatedGameControlNative]::DescribeDesktopWindows($DesktopName)
+    }
     "typeDialog" {
         $dialog = [IsolatedGameControlNative]::FindWindowByTitle(
             $DesktopName, "打开")
@@ -498,7 +559,7 @@ switch ($Action) {
         [IsolatedGameControlNative]::SendMessage(
             $window, 0x0202, [IntPtr]0, $position) | Out-Null
     }
-    { $_ -in "clickActive", "clickForeground", "clickMany", "dragActive", "scrollActive", "skipDialogue", "typeActive", "keyActive" } {
+    { $_ -in "clickActive", "clickForeground", "clickMany", "dragActive", "scrollActive", "skipDialogue", "typeActive", "keyActive", "probeActive" } {
         [IsolatedGameControlNative]::AttachThreadInput(
             $currentThread, $targetThread, $false) | Out-Null
         $gameDesktop = [IsolatedGameControlNative]::OpenDesktop(
@@ -517,10 +578,42 @@ switch ($Action) {
             # Windows. Give the game time to own the input desktop before
             # injecting mouse or keyboard events.
             Start-Sleep -Milliseconds 600
-            if ($Action -notin @("clickForeground", "typeActive")) {
-                [IsolatedGameControlNative]::SetForegroundWindow($window) | Out-Null
+            $activeWindowInfo =
+                [IsolatedGameControlNative]::FindMindustryWindow($DesktopName)
+            if ($null -ne $activeWindowInfo) {
+                $window = $activeWindowInfo.Handle
+                $gameProcessId = $activeWindowInfo.ProcessId
+                $targetThread = [IsolatedGameControlNative]::GetWindowThreadProcessId(
+                    $window, [ref]$gameProcessId)
+                [IsolatedGameControlNative]::AttachThreadInput(
+                    $currentThread, $targetThread, $true) | Out-Null
             }
-            if ($Action -eq "keyActive") {
+            if ($Action -notin @("clickForeground", "typeActive")) {
+                [IsolatedGameControlNative]::ShowWindow($window, 3) | Out-Null
+                [IsolatedGameControlNative]::SetForegroundWindow($window) | Out-Null
+                [IsolatedGameControlNative]::SetActiveWindow($window) | Out-Null
+                [IsolatedGameControlNative]::SetFocus($window) | Out-Null
+            }
+            if ($Action -eq "probeActive") {
+                $cursor = [IsolatedGameControlNative+POINT]::new()
+                $cursorOk = [IsolatedGameControlNative]::GetCursorPos(
+                    [ref]$cursor)
+                $client = [IsolatedGameControlNative+RECT]::new()
+                $clientOk = [IsolatedGameControlNative]::GetClientRect(
+                    $window, [ref]$client)
+                $clientOrigin = [IsolatedGameControlNative+POINT]::new()
+                $originOk = [IsolatedGameControlNative]::ClientToScreen(
+                    $window, [ref]$clientOrigin)
+                $foreground =
+                    [IsolatedGameControlNative]::GetForegroundWindow()
+                $hit = [IsolatedGameControlNative]::WindowFromPoint($cursor)
+                $typeResult = "cursorOk=$cursorOk cursor=$($cursor.X),$($cursor.Y) " +
+                    "clientOk=$clientOk client=$($client.Left),$($client.Top)," +
+                    "$($client.Right),$($client.Bottom) originOk=$originOk " +
+                    "origin=$($clientOrigin.X),$($clientOrigin.Y) " +
+                    "foreground=$foreground hit=$hit window=$window"
+            }
+            elseif ($Action -eq "keyActive") {
                 for ($i = 0; $i -lt $Count; $i++) {
                     [IsolatedGameControlNative]::keybd_event(
                         [byte]$VirtualKey, 0, 0, [UIntPtr]::Zero)
@@ -589,14 +682,48 @@ switch ($Action) {
                     0x0004, 0, 0, 0, [UIntPtr]::Zero)
             }
             else {
-                [IsolatedGameControlNative]::SetCursorPos($X, $Y) | Out-Null
                 $clicks = if ($Action -eq "skipDialogue") { 1 } else { $Count }
                 for ($i = 0; $i -lt $clicks; $i++) {
-                    [IsolatedGameControlNative]::mouse_event(
-                        0x0002, 0, 0, 0, [UIntPtr]::Zero)
-                    Start-Sleep -Milliseconds 80
-                    [IsolatedGameControlNative]::mouse_event(
-                        0x0004, 0, 0, 0, [UIntPtr]::Zero)
+                    if ($Action -in @("clickActive", "clickForeground",
+                            "clickMany", "skipDialogue")) {
+                        $rect = [IsolatedGameControlNative+RECT]::new()
+                        [IsolatedGameControlNative]::GetWindowRect(
+                            $window, [ref]$rect) | Out-Null
+                        $point = [IsolatedGameControlNative+POINT]::new()
+                        $point.X = $rect.Left + $X
+                        $point.Y = $rect.Top + $Y
+                        [IsolatedGameControlNative]::ScreenToClient(
+                            $window, [ref]$point) | Out-Null
+                        $position = [IntPtr](
+                            ($point.Y -shl 16) -bor ($point.X -band 0xFFFF))
+                        [IsolatedGameControlNative]::SendMessage(
+                            $window, 0x0200, [IntPtr]0, $position) | Out-Null
+                        [IsolatedGameControlNative]::SendMessage(
+                            $window, 0x0201, [IntPtr]1, $position) | Out-Null
+                        Start-Sleep -Milliseconds 80
+                        [IsolatedGameControlNative]::SendMessage(
+                            $window, 0x0202, [IntPtr]0, $position) | Out-Null
+                        if ($Action -eq "clickActive") {
+                            # SDL may ignore synthetic window messages while the
+                            # isolated desktop owns input. Also inject a pointer
+                            # click so the normal input path is exercised.
+                            [IsolatedGameControlNative]::SetCursorPos($X, $Y) | Out-Null
+                            Start-Sleep -Milliseconds 50
+                            [IsolatedGameControlNative]::mouse_event(
+                                0x0002, 0, 0, 0, [UIntPtr]::Zero)
+                            Start-Sleep -Milliseconds 80
+                            [IsolatedGameControlNative]::mouse_event(
+                                0x0004, 0, 0, 0, [UIntPtr]::Zero)
+                        }
+                    }
+                    else {
+                        [IsolatedGameControlNative]::SetCursorPos($X, $Y) | Out-Null
+                        [IsolatedGameControlNative]::mouse_event(
+                            0x0002, 0, 0, 0, [UIntPtr]::Zero)
+                        Start-Sleep -Milliseconds 80
+                        [IsolatedGameControlNative]::mouse_event(
+                            0x0004, 0, 0, 0, [UIntPtr]::Zero)
+                    }
                     if ($i + 1 -lt $Count) {
                         Start-Sleep -Milliseconds 180
                     }
@@ -683,61 +810,56 @@ switch ($Action) {
     }
     { $_ -in "capture", "captureActive" } {
         Add-Type -AssemblyName System.Drawing
-        $rect = [IsolatedGameControlNative+RECT]::new()
-        if (-not [IsolatedGameControlNative]::GetWindowRect($window, [ref]$rect)) {
-            throw "GetWindowRect failed."
-        }
-        $width = $rect.Right - $rect.Left
-        $height = $rect.Bottom - $rect.Top
-        $bitmap = [System.Drawing.Bitmap]::new($width, $height)
-        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-        $captured = $true
         $gameDesktop = [IntPtr]::Zero
         $originalDesktop = [IntPtr]::Zero
-        if ($Action -eq "captureActive") {
-            [IsolatedGameControlNative]::AttachThreadInput(
-                $currentThread, $targetThread, $false) | Out-Null
+        $bitmap = $null
+        $graphics = $null
+        try {
             $gameDesktop = [IsolatedGameControlNative]::OpenDesktop(
                 $DesktopName, 0, $false, 0x0100)
             $originalDesktop = [IsolatedGameControlNative]::OpenInputDesktop(
                 0, $false, 0x0100)
             if ($gameDesktop -eq [IntPtr]::Zero -or
                 $originalDesktop -eq [IntPtr]::Zero) {
-                $graphics.Dispose()
                 throw "Unable to open the active or isolated desktop."
             }
             if (-not [IsolatedGameControlNative]::SwitchDesktop($gameDesktop)) {
-                [IsolatedGameControlNative]::CloseDesktop($originalDesktop) | Out-Null
-                [IsolatedGameControlNative]::CloseDesktop($gameDesktop) | Out-Null
-                $graphics.Dispose()
                 throw "SwitchDesktop to '$DesktopName' failed."
             }
             Start-Sleep -Milliseconds 250
-            try {
-                $graphics.CopyFromScreen(
-                    $rect.Left, $rect.Top, 0, 0,
-                    [System.Drawing.Size]::new($width, $height))
+            $captureWindowInfo =
+                [IsolatedGameControlNative]::FindMindustryWindow($DesktopName)
+            if ($null -ne $captureWindowInfo) {
+                $window = $captureWindowInfo.Handle
             }
-            finally {
-                [IsolatedGameControlNative]::SwitchDesktop($originalDesktop) | Out-Null
-                [IsolatedGameControlNative]::CloseDesktop($originalDesktop) | Out-Null
-                [IsolatedGameControlNative]::CloseDesktop($gameDesktop) | Out-Null
+
+            $rect = [IsolatedGameControlNative+RECT]::new()
+            if (-not [IsolatedGameControlNative]::GetWindowRect($window, [ref]$rect)) {
+                throw "GetWindowRect failed."
             }
-        }
-        else {
+            $width = $rect.Right - $rect.Left
+            $height = $rect.Bottom - $rect.Top
+            $bitmap = [System.Drawing.Bitmap]::new($width, $height)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
             $hdc = $graphics.GetHdc()
             try {
-                $captured = [IsolatedGameControlNative]::PrintWindow(
-                    $window, $hdc, 2)
-            }
-            finally {
+                if (-not [IsolatedGameControlNative]::PrintWindow(
+                    $window, $hdc, 2)) {
+                    throw "PrintWindow failed."
+                }
+            } finally {
                 $graphics.ReleaseHdc($hdc)
             }
-        }
-        $bitmap.Save($OutputPath, [System.Drawing.Imaging.ImageFormat]::Png)
-        $bitmap.Dispose()
-        if (-not $captured) {
-            throw "PrintWindow failed."
+            $bitmap.Save($OutputPath, [System.Drawing.Imaging.ImageFormat]::Png)
+        } finally {
+            if ($null -ne $bitmap) { $bitmap.Dispose() }
+            if ($originalDesktop -ne [IntPtr]::Zero) {
+                [IsolatedGameControlNative]::SwitchDesktop($originalDesktop) | Out-Null
+                [IsolatedGameControlNative]::CloseDesktop($originalDesktop) | Out-Null
+            }
+            if ($gameDesktop -ne [IntPtr]::Zero) {
+                [IsolatedGameControlNative]::CloseDesktop($gameDesktop) | Out-Null
+            }
         }
     }
 }

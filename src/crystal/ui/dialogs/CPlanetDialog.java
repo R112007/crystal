@@ -25,6 +25,7 @@ import crystal.aviation.Satellite;
 import crystal.aviation.SatelliteManager;
 import crystal.aviation.SatelliteSectorInfo;
 import crystal.aviation.SatelliteSectorInfoManager;
+import crystal.aviation.render.SpaceFreeCamera;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.content.TechTree.*;
@@ -130,6 +131,9 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
         onResize(this::rebuildButtons);
 
         dragged((cx, cy) -> {
+            if(SpaceFreeCamera.mobileActive())
+                return;
+
             // no multitouch drag
             if (Core.input.getTouches() > 1)
                 return;
@@ -173,6 +177,9 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
             @Override
             public void zoom(InputEvent event, float initialDistance, float distance) {
+                if(SpaceFreeCamera.mobileActive())
+                    return;
+
                 if (lastZoom < 0) {
                     lastZoom = zoom;
                 }
@@ -183,11 +190,17 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
             @Override
             public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode button) {
+                if(SpaceFreeCamera.mobileActive())
+                    return;
+
                 lastZoom = zoom;
             }
 
             @Override
             public void tap(InputEvent event, float x, float y, int count, KeyCode button) {
+                if(SpaceFreeCamera.mobileActive())
+                    return;
+
                 var hovered = getHoverPlanet(x, y);
                 if (hovered != null) {
                     var hit = scene.hit(x, y, true);
@@ -290,11 +303,13 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
             buttons.add(sectorTop).colspan(2).fillX().row();
             addBack();
             addTech();
+            addFreeCamera();
         } else {
             addBack();
             buttons.add().growX();
             buttons.add(sectorTop).minWidth(230f);
             buttons.add().growX();
+            addFreeCamera();
             addTech();
         }
     }
@@ -306,6 +321,14 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
     void addTech() {
         buttons.button("@techtree", Icon.tree, () -> ui.research.show()).size(200f, 54f).visible(() -> mode == look)
                 .pad(2).bottom();
+    }
+
+    void addFreeCamera() {
+        buttons.button("自由视角", Icon.zoom, SpaceFreeCamera::toggle).size(200f, 54f)
+                .visible(() -> mode == look).pad(2).bottom()
+                .tooltip(Vars.mobile
+                        ? "左侧摇杆移动，滑动屏幕转向"
+                        : "方向键转向，WASD 移动，Shift 加速，Q/E 升降（快捷键 V）");
     }
 
     public void showOverview() {
@@ -689,11 +712,41 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
         stack(
                 mainView = new Element() {
                     {
+                        addListener(new InputListener() {
+                            @Override
+                            public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button) {
+                                if(SpaceFreeCamera.mobileTouchDown(
+                                        event.stageX, event.stageY, pointer, getWidth(), getHeight())){
+                                    event.stop();
+                                    return true;
+                                }
+                                return false;
+                            }
+
+                            @Override
+                            public void touchDragged(InputEvent event, float x, float y, int pointer) {
+                                if(SpaceFreeCamera.mobileTouchDragged(
+                                        event.stageX, event.stageY, pointer, getWidth(), getHeight())){
+                                    event.stop();
+                                }
+                            }
+
+                            @Override
+                            public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode button) {
+                                if(SpaceFreeCamera.mobileTouchUp(pointer)){
+                                    event.stop();
+                                }
+                            }
+                        });
+
                         // add listener to the background rect, so it doesn't get unnecessary touch
                         // input
                         addListener(new ElementGestureListener() {
                             @Override
                             public void tap(InputEvent event, float x, float y, int count, KeyCode button) {
+                                if(SpaceFreeCamera.mobileActive())
+                                    return;
+
                                 if (showing() || button != KeyCode.mouseLeft)
                                     return;
 
@@ -713,6 +766,9 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
                             @Override
                             public void touchDown(InputEvent event, float x, float y, int pointer, KeyCode button) {
                                 super.touchDown(event, x, y, pointer, button);
+
+                                if(SpaceFreeCamera.mobileActive())
+                                    return;
 
                                 var hovered = CPlanetDialog.this.hovered;
 
@@ -841,13 +897,14 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
                             }
                         }
                     }
-                }).visible(() -> mode != select),
+                }).visible(() -> !SpaceFreeCamera.mobileActive() && mode != select),
 
                 // 卫星列表（左侧中部）
                 new Table(t -> {
                     t.left();
                     rebuildSatelliteList(t);
-                }).visible(() -> mode == look && SatelliteManager.countForPlanet(state.planet) > 0),
+                }).visible(() -> !SpaceFreeCamera.mobileActive()
+                        && mode == look && SatelliteManager.countForPlanet(state.planet) > 0),
 
                 new Table(c -> expandTable = c)).grow();
         rebuildExpand();
@@ -856,7 +913,8 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
     void rebuildExpand() {
         Table c = expandTable;
         c.clear();
-        c.visible(() -> !(graphics.isPortrait() && mobile) && mode != planetLaunch);
+        c.visible(() -> !SpaceFreeCamera.mobileActive()
+                && !(graphics.isPortrait() && mobile) && mode != planetLaunch);
         boolean hasBases = state.planet.sectors.contains(Sector::hasBase);
         boolean hasLaunchablePresets = state.planet.sectors.contains(
                 sector -> sector.preset != null && canSelect(sector));
@@ -1051,6 +1109,8 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
         }
 
         super.draw();
+
+        SpaceFreeCamera.drawMobileControls(width, height);
 
         if (doBuffer) {
             buffer.end();

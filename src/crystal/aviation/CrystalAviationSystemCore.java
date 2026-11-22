@@ -185,6 +185,7 @@ public class CrystalAviationSystemCore {
             SatelliteManager.load();
             SatelliteSectorInfoManager.init();
             SatelliteRenderer.init();
+            SpaceFleetRenderer.init();
         });
         Events.on(WorldLoadEvent.class, e -> SatelliteManager.onWorldLoaded());
         // 任意游戏存档写入前，若当前在卫星地图中则先捕获世界状态，避免建筑丢失

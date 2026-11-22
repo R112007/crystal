@@ -358,6 +358,7 @@ project(":") {
             val requiredClasses = listOf(
                 "crystal/gen/EntityRegistry.class",
                 "crystal/gen/CrawlMagicUnit.class",
+                "crystal/gen/HoverWeaponEntity.class",
                 "crystal/gen/MagicUnit.class",
                 "crystal/gen/MechMagicUnit.class",
                 "crystal/gen/WaterMoveMagicUnit.class",
@@ -423,7 +424,7 @@ project(":") {
     }
 }
 tasks.withType<AbstractArchiveTask>().configureEach {
-    isPreserveFileTimestamps = false
+    isPreserveFileTimestamps = true
     isReproducibleFileOrder = true
 }
 abstract class TrimSources : TransformAction<TransformParameters.None> {
