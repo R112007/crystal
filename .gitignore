@@ -10,3 +10,12 @@ build/
 .idea/
 .vscode/
 .kateproject
+
+# Codex and agent workspace files
+.codex-temp/
+.codex-tmp-mindustry-src/
+.agents/
+crystal-strike-preview/
+crystal-strike-preview-before-beam-fix/
+.tmp/
+*.tmp

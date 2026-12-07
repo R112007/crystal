@@ -9,6 +9,7 @@ import mindustry.type.Planet;
 import static mindustry.Vars.*;
 
 public class SaturnPlanet extends Planet {
+  private RingMesh orbitalRing;
 
   public SaturnPlanet(String name, Planet parent, float radius, int sectorSize) {
     super(name, parent, radius, sectorSize);
@@ -30,18 +31,23 @@ public class SaturnPlanet extends Planet {
       // RingMesh.techBlue(this) 科技蓝（发光科技感）
       // RingMesh.darkIron(this) 暗灰铁（暗黑岩石）
 
-      RingMesh ring = RingMesh.techBlue(this);
-      ring.tiltAngle = 38f;
-      ring.rotationSpeed = 0.03f;
+      orbitalRing = RingMesh.techBlue(this);
+      orbitalRing.tiltAngle = 38f;
+      orbitalRing.rotationSpeed = 0.03f;
 
       if (cloudMesh != null) {
-        cloudMesh = new MultiMesh(cloudMesh, ring);
+        cloudMesh = new MultiMesh(cloudMesh, orbitalRing);
       } else {
-        cloudMesh = ring;
+        cloudMesh = orbitalRing;
       }
 
-      clipRadius = Math.max(clipRadius, ring.outerRadius + 0.5f);
+      clipRadius = Math.max(clipRadius, orbitalRing.outerRadius + 0.5f);
     }
   }
 
+  public void setOrbitalRingVisible(boolean visible) {
+    if (orbitalRing != null) {
+      orbitalRing.visible = visible;
+    }
+  }
 }

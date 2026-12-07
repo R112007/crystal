@@ -26,6 +26,8 @@ import crystal.aviation.SatelliteManager;
 import crystal.aviation.SatelliteSectorInfo;
 import crystal.aviation.SatelliteSectorInfoManager;
 import crystal.aviation.render.SpaceFreeCamera;
+import crystal.aviation.render.SpaceFleetRenderer;
+import crystal.content.CPlanets;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.content.TechTree.*;
@@ -85,6 +87,9 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
     public Table sectorTop = new Table(), notifs = new Table(), expandTable = new Table();
     public Label hoverLabel = new Label("");
     public final SpaceSpeedControl spaceSpeedControl = new SpaceSpeedControl();
+    private final MobileJoystickTouchArea mobileJoystickTouch = new MobileJoystickTouchArea();
+    private boolean carrierStrikeIssued;
+    private @Nullable Sector carrierStrikeTarget;
 
     private Texture[] planetTextures;
     private Element mainView;
@@ -108,6 +113,9 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
         addListener(new InputListener() {
             @Override
             public boolean keyDown(InputEvent event, KeyCode key) {
+                if (carrierStrikeLocked()) {
+                    return true;
+                }
                 if (event.targetActor == CPlanetDialog.this
                         && (key == KeyCode.escape || key == KeyCode.back || key == Binding.planetMap.value.key)) {
                     if (showing() && newPresets.size > 1) {
@@ -132,6 +140,8 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
         onResize(this::rebuildButtons);
 
         dragged((cx, cy) -> {
+            if (carrierStrikeLocked())
+                return;
             if(SpaceFreeCamera.mobileActive())
                 return;
 
@@ -165,6 +175,9 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
         addListener(new InputListener() {
             @Override
             public boolean scrolled(InputEvent event, float x, float y, float amountX, float amountY) {
+                if (carrierStrikeLocked()) {
+                    return true;
+                }
                 if (event.targetActor == CPlanetDialog.this) {
                     float rawZoom = zoom + amountY / 10f;
                     zoom = Mathf.clamp(rawZoom, state.planet.minZoom * zoomFarMulti, state.planet.maxZoom);
@@ -178,6 +191,8 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
             @Override
             public void zoom(InputEvent event, float initialDistance, float distance) {
+                if (carrierStrikeLocked())
+                    return;
                 if(SpaceFreeCamera.mobileActive())
                     return;
 
@@ -191,6 +206,8 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
             @Override
             public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode button) {
+                if (carrierStrikeLocked())
+                    return;
                 if(SpaceFreeCamera.mobileActive())
                     return;
 
@@ -199,6 +216,8 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
             @Override
             public void tap(InputEvent event, float x, float y, int count, KeyCode button) {
+                if (carrierStrikeLocked())
+                    return;
                 if(SpaceFreeCamera.mobileActive())
                     return;
 
@@ -297,35 +316,37 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
     void rebuildButtons() {
         buttons.clearChildren();
+        buttons.visible(() -> !carrierStrikeLocked());
 
         buttons.bottom();
+        float buttonWidth = Core.graphics.isPortrait() ? 168f : 200f;
 
         if (Core.graphics.isPortrait()) {
-            buttons.add(sectorTop).colspan(2).fillX().row();
-            addBack();
-            addTech();
-            addFreeCamera();
+            buttons.add(sectorTop).colspan(3).fillX().row();
+            addBack(buttonWidth);
+            addTech(buttonWidth);
+            addFreeCamera(buttonWidth);
         } else {
-            addBack();
+            addBack(buttonWidth);
             buttons.add().growX();
             buttons.add(sectorTop).minWidth(230f);
             buttons.add().growX();
-            addFreeCamera();
-            addTech();
+            addFreeCamera(buttonWidth);
+            addTech(buttonWidth);
         }
     }
 
-    void addBack() {
-        buttons.button("@back", Icon.left, this::hide).size(200f, 54f).pad(2).bottom();
+    void addBack(float width) {
+        buttons.button("@back", Icon.left, this::hide).size(width, 54f).pad(2).bottom();
     }
 
-    void addTech() {
-        buttons.button("@techtree", Icon.tree, () -> ui.research.show()).size(200f, 54f).visible(() -> mode == look)
+    void addTech(float width) {
+        buttons.button("@techtree", Icon.tree, () -> ui.research.show()).size(width, 54f).visible(() -> mode == look)
                 .pad(2).bottom();
     }
 
-    void addFreeCamera() {
-        buttons.button("自由视角", Icon.zoom, SpaceFreeCamera::toggle).size(200f, 54f)
+    void addFreeCamera(float width) {
+        buttons.button("自由视角", Icon.zoom, SpaceFreeCamera::toggle).size(width, 54f)
                 .visible(() -> mode == look).pad(2).bottom()
                 .tooltip(Vars.mobile
                         ? "左侧摇杆移动，滑动屏幕转向"
@@ -467,6 +488,7 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
         updateSelected();
         rebuildExpand();
         spaceSpeedControl.toFront();
+        mobileJoystickTouch.toFront();
     }
 
     void clampZoom() {
@@ -518,6 +540,9 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
     @Override
     public void renderSectors(Planet planet) {
+        if (SpaceFleetRenderer.isCarrierStrikeActive()) {
+            return;
+        }
 
         if (state.uiAlpha > 0.01f) {
             for (Sector sec : planet.sectors) {
@@ -570,6 +595,10 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
     @Override
     public void renderOverProjections(Planet planet) {
+        if (SpaceFleetRenderer.isCarrierStrikeActive()) {
+            return;
+        }
+
         Sector hoverOrSelect = hovered != null ? hovered : selected;
         Sector launchFrom = hoverOrSelect != null && !hoverOrSelect.hasBase() ? findLauncher(hoverOrSelect) : null;
 
@@ -625,6 +654,10 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
     @Override
     public void renderProjections(Planet planet) {
+        if (SpaceFleetRenderer.isCarrierStrikeActive()) {
+            return;
+        }
+
         float iw = 64f / 4f;
 
         for (Sector sec : planet.sectors) {
@@ -899,25 +932,28 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
                             }
                         }
                     }
-                }).visible(() -> !SpaceFreeCamera.mobileActive() && mode != select),
+                }).visible(() -> !carrierStrikeLocked() && !SpaceFreeCamera.mobileActive() && mode != select),
 
                 // 卫星列表（左侧中部）
                 new Table(t -> {
                     t.left();
                     rebuildSatelliteList(t);
-                }).visible(() -> !SpaceFreeCamera.mobileActive()
+                }).visible(() -> !carrierStrikeLocked() && !SpaceFreeCamera.mobileActive()
                         && mode == look && SatelliteManager.countForPlanet(state.planet) > 0),
 
                 new Table(c -> expandTable = c)).grow();
         addChild(spaceSpeedControl);
         spaceSpeedControl.toFront();
+        spaceSpeedControl.visible(() -> !carrierStrikeLocked());
+        addChild(mobileJoystickTouch);
+        mobileJoystickTouch.toFront();
         rebuildExpand();
     }
 
     void rebuildExpand() {
         Table c = expandTable;
         c.clear();
-        c.visible(() -> !SpaceFreeCamera.mobileActive()
+        c.visible(() -> !carrierStrikeLocked() && !SpaceFreeCamera.mobileActive()
                 && !(graphics.isPortrait() && mobile) && mode != planetLaunch);
         boolean hasBases = state.planet.sectors.contains(Sector::hasBase);
         boolean hasLaunchablePresets = state.planet.sectors.contains(
@@ -1122,11 +1158,20 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
             Draw.rect(Draw.wrap(buffer.getTexture()), width / 2f, height / 2f, width, -height);
             Draw.color();
         }
+
     }
 
     @Override
     public void act(float delta) {
         super.act(delta);
+        mobileJoystickTouch.visible = SpaceFreeCamera.mobileActive() && !carrierStrikeLocked();
+        mobileJoystickTouch.touchable = mobileJoystickTouch.visible ? Touchable.enabled : Touchable.disabled;
+        if(mobileJoystickTouch.visible){
+            mobileJoystickTouch.setBounds(0f, 0f, getWidth(), getHeight());
+        }
+        if (updateCarrierStrikeCutscene()) {
+            return;
+        }
 
         // update lerp
         if (state.otherCamPos != null) {
@@ -1230,6 +1275,81 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
         state.zoom = Mathf.lerpDelta(state.zoom, zoom * zoomFarMulti, 0.4f);
 
         state.uiAlpha = Mathf.lerpDelta(state.uiAlpha, Mathf.num(state.zoom < 1.9f), 0.1f);
+    }
+
+    /**
+     * 顶层摇杆触控区。它只拦截摇杆热区内的触摸，避免长行星列表抢占输入，
+     * 同时不会阻挡热区之外的列表操作。
+     */
+    private final class MobileJoystickTouchArea extends Element {
+        private final Vec2 tmp = new Vec2();
+
+        MobileJoystickTouchArea() {
+            touchable = Touchable.disabled;
+            visible = false;
+
+            addListener(new InputListener() {
+                @Override
+                public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button) {
+                    if (!SpaceFreeCamera.mobileTouchDown(
+                            event.stageX, event.stageY, pointer, getWidth(), getHeight())) {
+                        return false;
+                    }
+                    event.stop();
+                    return true;
+                }
+
+                @Override
+                public void touchDragged(InputEvent event, float x, float y, int pointer) {
+                    if (SpaceFreeCamera.mobileTouchDragged(
+                            event.stageX, event.stageY, pointer, getWidth(), getHeight())) {
+                        event.stop();
+                    }
+                }
+
+                @Override
+                public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode button) {
+                    if (SpaceFreeCamera.mobileTouchUp(pointer)) {
+                        event.stop();
+                    }
+                }
+            });
+        }
+
+        @Override
+        public Element hit(float x, float y, boolean touchable) {
+            if (!visible || !SpaceFreeCamera.mobileActive())
+                return null;
+
+            Vec2 stage = localToStageCoordinates(tmp.set(x, y));
+            return SpaceFreeCamera.mobileJoystickContains(
+                    stage.x, stage.y, getWidth(), getHeight()) ? this : null;
+        }
+    }
+
+    private boolean updateCarrierStrikeCutscene() {
+        if (SpaceFleetRenderer.isCarrierStrikeActive()) {
+            carrierStrikeIssued = true;
+            hovered = null;
+            hoverLabel.remove();
+            return true;
+        }
+        if (!carrierStrikeIssued)
+            return false;
+
+        boolean completed = SpaceFleetRenderer.consumeCarrierStrikeCompletion();
+        carrierStrikeIssued = false;
+        hovered = null;
+        hoverLabel.remove();
+        if (carrierStrikeTarget != null) {
+            selected = carrierStrikeTarget;
+        }
+        carrierStrikeTarget = null;
+        updateSelected();
+        if (completed) {
+            playSelected(true);
+        }
+        return true;
     }
 
     void displayItems(Table c, ObjectMap<Item, ExportStat> stats, String name) {
@@ -1785,6 +1905,13 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
             boolean noCandidate = hasNoCandidate(sector);
 
+            if (mode == look && sector.planet == CPlanets.lx && canPlaySector(sector)
+                    && !SpaceFleetRenderer.isCarrierStrikeActive()) {
+                stable.button("星舰2攻击", Icon.commandAttackSmall, Styles.cleart,
+                        () -> beginCarrierStrike(sector))
+                        .growX().height(54f).minWidth(170f).padTop(2f).row();
+            }
+
             stable.button(
                     mode == select ? "@sectors.select"
                             : sector.isBeingPlayed() ? "@sectors.resume"
@@ -1828,7 +1955,57 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
                 && !hasNoCandidate(sector);
     }
 
+    boolean carrierStrikeLocked() {
+        return carrierStrikeIssued || SpaceFleetRenderer.isCarrierStrikeActive();
+    }
+
+    public boolean startCarrierStrikePreview() {
+        state.planet = CPlanets.lx;
+        mode = look;
+
+        Sector target = selected;
+        if(target == null || target.planet != CPlanets.lx || !canPlaySector(target)){
+            target = null;
+            for(Sector sector : CPlanets.lx.sectors){
+                if(sector.tile != null && canPlaySector(sector)){
+                    target = sector;
+                    break;
+                }
+            }
+        }
+        if(target == null)
+            return false;
+
+        selected = hovered = target;
+        beginCarrierStrike(target);
+        return carrierStrikeIssued;
+    }
+
+    void beginCarrierStrike(Sector target) {
+        if (target == null || mode != look || !canPlaySector(target)
+                || carrierStrikeLocked())
+            return;
+
+        selected = target;
+        hovered = null;
+        launching = false;
+        newPresets.clear();
+        state.otherCamPos = null;
+        hoverLabel.remove();
+
+        if (!SpaceFleetRenderer.issueCarrierStrike(target))
+            return;
+
+        carrierStrikeTarget = target;
+        carrierStrikeIssued = true;
+        SpaceFreeCamera.deactivate();
+    }
+
     void playSelected() {
+        playSelected(false);
+    }
+
+    private void playSelected(boolean directEntry) {
         if (selected == null || !canPlaySector(selected))
             return;
         lockPlanetReplace = true;
@@ -1860,10 +2037,20 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
         }
 
         if (mode == look && !sector.hasBase()) {
-            shouldHide = false;
+            // A carrier strike is the launch sequence itself. Enter the target
+            // without opening another loadout dialog after the explosion.
+            if (directEntry) {
+                // 进入区块的同一帧终止攻击状态，确保新场景首帧不再绘制激光、
+                // 冲击波或任何入口后处理。
+                SpaceFleetRenderer.cancelCarrierStrike();
+                universe.clearLoadoutInfo();
+                control.playSector(sector);
+            } else {
+                shouldHide = false;
+            }
             Sector from = findLauncher(sector);
 
-            if (from == null) {
+            if (!directEntry && from == null) {
                 if (!MobileCoreSectorPreset.isMarked(sector)) {
                     // clear loadout information, so only the basic loadout gets used
                     universe.clearLoadoutInfo();
@@ -1876,9 +2063,9 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
                 }
             }
 
-            if (from == null) {
+            if (!directEntry && from == null) {
                 // Ordinary sectors retain the vanilla free-launch path.
-            } else {
+            } else if (!directEntry) {
                 Sector launchFrom = from;
                 boolean directLanding = launchFrom == sector;
                 CoreBlock block = sector.allowLaunchSchematics()
@@ -1995,7 +2182,7 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
             addListener(new InputListener(){
                 @Override
                 public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button){
-                    if(!SpaceFreeCamera.active() || button != KeyCode.mouseLeft){
+                    if(!SpaceFreeCamera.active()){
                         return false;
                     }
                     activePointer = pointer;
@@ -2039,7 +2226,15 @@ public class CPlanetDialog extends BaseDialog implements PlanetInterfaceRenderer
 
             float controlWidth = 190f;
             float controlHeight = Mathf.clamp(parent.getHeight() * 0.40f, 300f, 650f);
-            float controlX = parent.getWidth() - controlWidth - 8f;
+            // 手机竖屏下，弹窗展开后的布局宽度可能大于实际视口；直接使用
+            // parent.getWidth() 会把控件定位到屏幕右侧之外。
+            float layoutWidth = mobile
+                ? Math.min(parent.getWidth(), Core.scene.root.getWidth())
+                : parent.getWidth();
+            float rightMargin = mobile
+                ? Math.max(72f, Math.min(120f, layoutWidth * 0.14f))
+                : Math.max(48f, Math.min(80f, layoutWidth * 0.045f));
+            float controlX = Math.max(16f, layoutWidth - controlWidth - rightMargin);
             float controlY = Mathf.clamp(
                 (parent.getHeight() - controlHeight) * 0.52f,
                 72f,

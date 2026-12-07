@@ -19,6 +19,7 @@ public class RingMesh implements GenericMesh {
     public float rotationSpeed = 0f;
     public float outerRadius;
     public float radiusScale = 1f;
+    public boolean visible = true;
 
     private final Mat3D tmpMat = new Mat3D();
 
@@ -329,7 +330,7 @@ public class RingMesh implements GenericMesh {
 
     @Override
     public void render(PlanetParams params, Mat3D projection, Mat3D transform) {
-        if (mesh == null || mesh.isDisposed())
+        if (!visible || mesh == null || mesh.isDisposed())
             return;
 
         tmpMat.set(transform);

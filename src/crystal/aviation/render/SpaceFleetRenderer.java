@@ -16,6 +16,7 @@ import mindustry.game.EventType.Trigger;
 import mindustry.graphics.g3d.*;
 import mindustry.mod.Mods.LoadedMod;
 import mindustry.type.Planet;
+import mindustry.type.Sector;
 
 import static mindustry.Vars.*;
 
@@ -66,6 +67,14 @@ public final class SpaceFleetRenderer{
     private static BlenderModelRenderer blenderRenderer;
     private static Planet scenePlanet;
     private static float sequenceStart;
+    private static int previewCaptureIndex;
+    private static boolean previewCaptureDone;
+    private static final float[] previewCaptureTimes = {
+        0.30f, 0.90f, 1.55f, 2.20f, 2.85f, 3.18f, 3.30f, 3.55f,
+        3.90f, 4.35f, 4.85f, 5.35f, 5.85f, 6.20f, 6.52f, 6.67f,
+        6.83f, 7.10f, 7.48f, 7.82f, 8.18f, 8.55f, 9.05f, 9.90f,
+        10.30f, 10.80f, 11.80f, 12.80f, 13.55f
+    };
     private static boolean initialized;
 
     static{
@@ -84,14 +93,26 @@ public final class SpaceFleetRenderer{
         Events.run(Trigger.universeDraw, SpaceFleetRenderer::render);
         Events.on(mindustry.game.EventType.DisposeEvent.class, event -> dispose());
         SpaceFreeCamera.init();
+        Events.run(Trigger.universeDrawBegin, SpaceFleetRenderer::applyCarrierStrikeCamera);
+        Events.run(Trigger.universeDrawEnd, SpaceFleetRenderer::drawCarrierStrikeEffects);
         loadBlenderModels();
 
         // 仅开发截图时使用：-Dcrystal.space-render-preview=true 直接打开宇宙视图。
-        if(Boolean.getBoolean("crystal.space-render-preview")){
+        boolean carrierStrikePreview = Boolean.getBoolean("crystal.carrier-strike-preview");
+        boolean carrierStrikeCapture = Boolean.getBoolean("crystal.carrier-strike-capture");
+        if(carrierStrikeCapture){
+            previewCaptureIndex = 0;
+            previewCaptureDone = false;
+        }
+        if(Boolean.getBoolean("crystal.space-render-preview") || carrierStrikePreview){
             Timer.schedule(() -> {
                 if(CVars.cui != null && CVars.cui.cplanet != null){
                     CVars.cui.cplanet.state.planet = CPlanets.lx;
                     CVars.cui.cplanet.show();
+                    if(carrierStrikePreview){
+                        CVars.cui.cplanet.mode = CPlanetDialog.Mode.look;
+                        Timer.schedule(CVars.cui.cplanet::startCarrierStrikePreview, 1.25f);
+                    }
                 }
             }, 2f);
             Events.run(mindustry.game.EventType.Trigger.update, () -> {
@@ -102,6 +123,25 @@ public final class SpaceFleetRenderer{
                     CVars.cui.cplanet.show();
                 }
             });
+        }
+    }
+
+    private static void captureCarrierStrikePreview(){
+        if(!CarrierStrike.active() || previewCaptureDone) return;
+        float elapsed = CarrierStrike.elapsed();
+        float target = previewCaptureTimes[previewCaptureIndex];
+        if(elapsed < target) return;
+
+        String path = Core.files.local("crystal-strike-preview").absolutePath().replace('\\', '/')
+            + "/strike_" + String.format(java.util.Locale.ROOT, "%05.2f", elapsed) + ".png";
+        arc.files.Fi output = new arc.files.Fi(path);
+        output.parent().mkdirs();
+        arc.util.ScreenUtils.saveScreenshot(output);
+        Log.info("[CarrierStrike] Captured preview frame at @s to @", elapsed, output.path());
+
+        previewCaptureIndex++;
+        if(previewCaptureIndex >= previewCaptureTimes.length){
+            previewCaptureDone = true;
         }
     }
 
@@ -153,6 +193,40 @@ public final class SpaceFleetRenderer{
         return result;
     }
 
+    /**
+     * Starts the scripted 星舰2 attack against a sector on 洛溪.
+     * The sector remains unchanged; the UI enters it after the cutscene.
+     */
+    public static boolean issueCarrierStrike(Sector sector){
+        if(sector == null || sector.planet != CPlanets.lx || CarrierStrike.active()){
+            return false;
+        }
+
+        float elapsed = (Time.globalTime - sequenceStart) / 60f;
+        carrier.update(Math.max(0f, elapsed), sector.planet.radius);
+        if(!CarrierStrike.begin(sector, sector.planet, carrier)){
+            return false;
+        }
+
+        SpaceFreeCamera.deactivate();
+        return true;
+    }
+
+    public static boolean isCarrierStrikeActive(){
+        return CarrierStrike.active();
+    }
+
+    public static boolean consumeCarrierStrikeCompletion(){
+        return CarrierStrike.consumeCompletion();
+    }
+
+    /**
+     * 立即终止星舰攻击。进入目标区块前调用，防止新场景首帧继续残留攻击渲染。
+     */
+    public static void cancelCarrierStrike(){
+        CarrierStrike.abort();
+    }
+
     private static OrbitalStarship ship(OrbitalStarship.Kind kind){
         if(kind == null) return null;
         for(OrbitalStarship ship : ships){
@@ -175,6 +249,14 @@ public final class SpaceFleetRenderer{
         Camera3D camera = renderer.planets.cam;
         prepareScene(planet, camera);
 
+        // PlanetRenderer resets its camera immediately before universeDrawBegin.
+        // Apply the scripted camera again at the actual fleet draw site so another
+        // renderer update can never leave the camera inside the carrier hull.
+        planet.getTransform(planetTransform);
+        if(CarrierStrike.active()){
+            CarrierStrike.applyCamera(camera, planetTransform);
+        }
+
         Gl.enable(Gl.depthTest);
         Gl.depthMask(true);
         // 戴森构件和动态效果仍允许双面绘制；Blender 舰体在 drawShips 中单独开启
@@ -182,7 +264,6 @@ public final class SpaceFleetRenderer{
         Gl.disable(Gl.cullFace);
         Gl.disable(Gl.blend);
 
-        planet.getTransform(planetTransform);
         setPlanetProjection(camera);
 
         float elapsed = (Time.globalTime - sequenceStart) / 60f;
@@ -248,8 +329,16 @@ public final class SpaceFleetRenderer{
     }
 
     private static void drawShips(Camera3D camera, float radius, float elapsed){
+        boolean striking = CarrierStrike.active();
         for(OrbitalStarship ship : ships){
-            ship.update(elapsed, radius);
+            if(!striking || ship != carrier){
+                ship.update(elapsed, radius);
+            }
+        }
+
+        if(striking){
+            drawStarship(camera, carrier, elapsed, 0f);
+            return;
         }
 
         drawStarship(camera, dreadnought, elapsed, 0f);
@@ -264,16 +353,56 @@ public final class SpaceFleetRenderer{
             Gl.cullFace(Gl.back);
             ship.render(blenderRenderer, camera, planetTransform);
             Gl.disable(Gl.cullFace);
+        }else{
+            batch.proj().set(camera.combined).mul(planetTransform).mul(ship.transform);
+            if(ship.kind == OrbitalStarship.Kind.dreadnought){
+                drawDreadnought(batch, elapsed, cargoOpen);
+            }else{
+                drawRingCarrier(batch, elapsed);
+            }
+            batch.flush(Gl.triangles);
+        }
+
+        CarrierStrike.drawHardware(batch, camera, ship, planetTransform, ship.transform);
+    }
+
+    private static void applyCarrierStrikeCamera(){
+        if(renderer == null || renderer.planets == null || !CarrierStrike.active()){
             return;
         }
 
-        batch.proj().set(camera.combined).mul(planetTransform).mul(ship.transform);
-        if(ship.kind == OrbitalStarship.Kind.dreadnought){
-            drawDreadnought(batch, elapsed, cargoOpen);
-        }else{
-            drawRingCarrier(batch, elapsed);
+        Planet planet = activePlanet();
+        if(planet == null) return;
+        planet.getTransform(planetTransform);
+        CarrierStrike.applyCamera(renderer.planets.cam, planetTransform);
+    }
+
+    private static void drawCarrierStrikeEffects(){
+        if(renderer == null || renderer.planets == null || !CarrierStrike.active()){
+            return;
         }
+
+        Planet planet = activePlanet();
+        if(planet == null) return;
+        if(batch == null){
+            batch = renderer.planets.batch;
+        }
+
+        Camera3D camera = renderer.planets.cam;
         batch.flush(Gl.triangles);
+        CarrierStrike.drawEffects(batch, camera, planet, planetTransform, carrier);
+        batch.flush(Gl.triangles);
+        if(Boolean.getBoolean("crystal.carrier-strike-capture")){
+            captureCarrierStrikePreview();
+        }
+
+        Gl.depthMask(true);
+        Gl.enable(Gl.depthTest);
+        Gl.enable(Gl.cullFace);
+        Gl.cullFace(Gl.back);
+        Blending.normal.apply();
+        batch.proj(camera.combined);
+        renderer.planets.projector.proj(camera.combined);
     }
 
     private static void setPlanetProjection(Camera3D camera){

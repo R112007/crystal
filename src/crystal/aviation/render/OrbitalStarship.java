@@ -232,6 +232,36 @@ public final class OrbitalStarship{
             right.set(up).crs(forward).nor();
         }
 
+        rebuildTransform(planetRadius);
+    }
+
+    /**
+     * Places the ship at an explicit planet-local position and orientation.
+     * Used by scripted manoeuvres that temporarily leave the normal orbit.
+     */
+    public void setPose(Vec3 newPosition, Vec3 newUp, Vec3 forwardHint, float planetRadius){
+        position.set(newPosition);
+        up.set(newUp);
+        if(up.isZero()){
+            up.set(position);
+            if(up.isZero()) up.set(Vec3.Y);
+        }
+        up.nor();
+
+        forward.set(forwardHint);
+        forward.sub(up, forward.dot(up));
+        if(forward.isZero()){
+            forward.set(up).crs(Vec3.Y);
+            if(forward.isZero()) forward.set(Vec3.X);
+        }
+        forward.nor();
+
+        right.set(up).crs(forward).nor();
+        forward.set(right).crs(up).nor();
+        rebuildTransform(planetRadius);
+    }
+
+    private void rebuildTransform(float planetRadius){
         float modelScale = planetRadius * scale;
         float[] matrix = transform.val;
         // Mat3D 的公开四向量 set 会把向量写成矩阵行；模型投影按列读取基向量。

@@ -5,7 +5,6 @@ import arc.struct.Seq;
 import arc.util.Time;
 import crystal.entities.mindustryX.MindustryXAdapter;
 import crystal.entities.mindustryX.MindustryXUnitc;
-import crystal.gen.MindustryXc;
 import ent.anno.Annotations;
 import mindustry.content.Fx;
 import mindustry.entities.units.StatusEntry;
@@ -30,13 +29,12 @@ abstract class MindustryXComp implements Unitc, MindustryXUnitc {
     @Override
     public void update() {
         if (Time.delta > 0.001f)
-           healthBalanceMean.add((shield - lastShield + health - lastHealth) / Time.delta);
+            healthBalanceMean.add((shield - lastShield + health - lastHealth) / Time.delta);
 
         lastHealth = health;
         lastShield = shield;
     }
 
-//    @Annotations.Replace
     @Annotations.Replace
     public void rawDamage(float amount) {
         if (amount > 0) {

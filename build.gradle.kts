@@ -246,6 +246,8 @@ project(":") {
     }
 
     dependencies {
+        implementation(project(":blender-s3df"))
+
         // Use the entity generation annotation processor.
         compileOnly("com.github.GglLfr.EntityAnno:entity:$entVersion")
         annotationProcessor("com.github.GglLfr.EntityAnno:entity:$entVersion")
@@ -255,6 +257,17 @@ project(":") {
 
     val client =
         gradle.sharedServices.registerIfAbsent(MindustryClientPlugin.serviceName, MindustryClientService::class.java) {}
+
+    val copyBlenderS3dfLibrary = tasks.register<Copy>("copyBlenderS3dfLibrary") {
+        description = "Copies the standalone Blender S3DF runtime library into build/libs."
+        dependsOn(":blender-s3df:jar")
+        from(project(":blender-s3df").layout.buildDirectory.file("libs/blender-s3df.jar"))
+        into(layout.buildDirectory.dir("libs"))
+    }
+    tasks.named("build") {
+        dependsOn(copyBlenderS3dfLibrary)
+    }
+
     val jar = tasks.named<Jar>("jar") {
         archiveFileName = "${modArtifact}Desktop.jar"
         from(
@@ -295,6 +308,8 @@ project(":") {
 
     val dex = tasks.register<Jar>("dex") {
         description = "Builds an Android-compatible JAR from the desktop-only JAR. Use this file for GitHub release."
+        // 两个任务都会写入 build/libs，显式声明顺序以避免 Gradle 判定输出竞争。
+        dependsOn(copyBlenderS3dfLibrary)
 
         val androidSdkVersion = providers.gradleProperty("androidSdkVersion").get()
         val androidBuildVersion = providers.gradleProperty("androidBuildVersion").get()
@@ -358,6 +373,7 @@ project(":") {
             val requiredClasses = listOf(
                 "crystal/gen/EntityRegistry.class",
                 "crystal/gen/CrawlMagicUnit.class",
+                "crystal/gen/HandEntity.class",
                 "crystal/gen/HoverWeaponEntity.class",
                 "crystal/gen/MagicUnit.class",
                 "crystal/gen/MechMagicUnit.class",

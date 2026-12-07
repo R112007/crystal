@@ -461,6 +461,31 @@ public class MoveUpgradeFactory extends UnitBlock {
             return Units.canCreate(team, upgrades.get(currentPlan).out);
         }
 
+        /** 判断机械手能否将指定单位交给当前选中的升级方案。 */
+        public boolean canAcceptHandUnit(Unit unit) {
+            if (target != null || currentPlan < 0 || currentPlan >= upgrades.size)
+                return false;
+
+            Upgrade up = upgrades.get(currentPlan);
+            return up.in != null
+                    && unit != null
+                    && unit.type == up.in
+                    && unit.team == team
+                    && unit.isAdded()
+                    && !unit.dead
+                    && Units.canCreate(team, up.out);
+        }
+
+        /** 使用机械手送来的单位启动正常升级流程。 */
+        public boolean deliverHandUnit(Unit unit) {
+            if (!canAcceptHandUnit(unit))
+                return false;
+
+            target = unit;
+            progress = 0f;
+            return true;
+        }
+
         @Override
         public void updateTile() {
             if (!readTarget.isEmpty()) {

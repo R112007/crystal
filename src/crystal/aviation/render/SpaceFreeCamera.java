@@ -88,6 +88,11 @@ public final class SpaceFreeCamera{
     }
 
     private static void update(){
+        if(SpaceFleetRenderer.isCarrierStrikeActive()){
+            deactivate();
+            return;
+        }
+
         CPlanetDialog dialog = activeDialog();
         if(dialog == null){
             if(active) setActive(false);
@@ -163,7 +168,7 @@ public final class SpaceFreeCamera{
     }
 
     public static void toggle(){
-        if(activeDialog() == null) return;
+        if(SpaceFleetRenderer.isCarrierStrikeActive() || activeDialog() == null) return;
         setActive(!active);
         if(ui != null){
             ui.showInfoFade(active
@@ -171,6 +176,15 @@ public final class SpaceFreeCamera{
                     ? "宇宙自由视角：左侧摇杆移动，滑动屏幕转向"
                     : "宇宙自由视角：方向键转向，WASD 移动，Q/E 升降，Shift 加速，V 退出"
                 : "已退出宇宙自由视角", 1.5f);
+        }
+    }
+
+    /** Exits free-camera mode without consuming the current input frame. */
+    public static void deactivate(){
+        if(active){
+            setActive(false);
+        }else{
+            resetMobileInput();
         }
     }
 
@@ -182,23 +196,19 @@ public final class SpaceFreeCamera{
     }
 
     /**
-     * Handles one pointer that starts on the unobstructed planet view.
+     * Handles one pointer that starts on the mobile joystick or planet view.
      *
      * @return whether this camera consumed the pointer
      */
     public static boolean mobileTouchDown(float stageX, float stageY, int pointer, float width, float height){
-        if(!active || width <= 0f || height <= 0f) return false;
+        if(SpaceFleetRenderer.isCarrierStrikeActive()
+            || !active || width <= 0f || height <= 0f){
+            return false;
+        }
 
         if(!mobileActive()) return false;
 
-        float radius = joystickRadius(width, height);
-        float centerX = joystickCenterX(width, height);
-        float centerY = joystickCenterY(width, height);
-        boolean inJoystickArea = stageX <= width * 0.42f
-            && stageY <= height * 0.58f
-            && Mathf.dst(stageX, stageY, centerX, centerY) <= radius * 2.35f;
-
-        if(joystickPointer < 0 && inJoystickArea){
+        if(joystickPointer < 0 && mobileJoystickContains(stageX, stageY, width, height)){
             joystickPointer = pointer;
             updateJoystick(stageX, stageY, width, height);
             return true;
@@ -215,7 +225,7 @@ public final class SpaceFreeCamera{
     }
 
     public static boolean mobileTouchDragged(float stageX, float stageY, int pointer, float width, float height){
-        if(!mobileActive()) return false;
+        if(SpaceFleetRenderer.isCarrierStrikeActive() || !mobileActive()) return false;
 
         if(pointer == joystickPointer){
             updateJoystick(stageX, stageY, width, height);
@@ -342,7 +352,7 @@ public final class SpaceFreeCamera{
     }
 
     private static float joystickCenterX(float width, float height){
-        return Math.max(joystickRadius(width, height) + 18f, width * 0.14f);
+        return Math.max(joystickRadius(width, height) + 42f, width * 0.17f);
     }
 
     private static float joystickCenterY(float width, float height){
@@ -350,8 +360,18 @@ public final class SpaceFreeCamera{
         return Math.max(radius + 76f, height * 0.28f);
     }
 
+    public static boolean mobileJoystickContains(float stageX, float stageY, float width, float height){
+        if(!mobileActive() || width <= 0f || height <= 0f) return false;
+
+        float radius = joystickRadius(width, height);
+        return stageX <= width * 0.42f
+            && stageY <= height * 0.58f
+            && Mathf.dst(stageX, stageY, joystickCenterX(width, height), joystickCenterY(width, height))
+                <= radius * 2.35f;
+    }
+
     private static void apply(){
-        if(!active || activeDialog() == null) return;
+        if(SpaceFleetRenderer.isCarrierStrikeActive() || !active || activeDialog() == null) return;
 
         Camera3D camera = renderer.planets.cam;
         camera.position.set(position);

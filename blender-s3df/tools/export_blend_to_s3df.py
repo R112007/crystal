@@ -1,20 +1,21 @@
 """
-Export Blender collections to Crystal's S3DF model format.
+Export Blender collections to the standalone S3DF model format.
 
 This script only reads .blend files. It does not rebuild their scenes or save
 over the source files, so models edited by hand in Blender are preserved.
 
-With no model file argument, every top-level .blend file in the blender
-directory is scanned and each exported model is written to assets/models. One
-.blend normally corresponds to one same-named .s3df:
+Run this script with the host project as the working directory. With no model
+file argument, every top-level .blend file in ./blender is scanned and each
+exported model is written to ./assets/models. One .blend normally corresponds
+to one same-named .s3df:
 
     blender --background --python-exit-code 1 \
-        --python blender/export_blend_to_s3df.py
+        --python blender-s3df/tools/export_blend_to_s3df.py
 
 To convert one model:
 
     blender --background --python-exit-code 1 \
-        --python blender/export_blend_to_s3df.py -- \
+        --python blender-s3df/tools/export_blend_to_s3df.py -- \
         blender/dreadnought.blend
 
 A .blend containing exactly one exportable mesh collection is unambiguous. If
@@ -71,9 +72,9 @@ FLOATS_PER_VERTEX = 10
 HEADER = struct.Struct("<4sIIf")
 VERTEX = struct.Struct("<10f")
 
-PROJECT = Path(__file__).resolve().parents[1]
-MODEL_DIR = PROJECT / "blender"
-DEFAULT_OUTPUT = PROJECT / "assets" / "models"
+HOST_PROJECT = Path.cwd()
+MODEL_DIR = HOST_PROJECT / "blender"
+DEFAULT_OUTPUT = HOST_PROJECT / "assets" / "models"
 
 # Unknown materials use their Blender diffuse/Principled color instead.
 GAME_COLORS = {
@@ -135,7 +136,7 @@ def parse_origin_override(value):
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Export model .blend files to Crystal S3DF models.",
+        description="Export model .blend files to S3DF models.",
     )
     parser.add_argument(
         "--blend",

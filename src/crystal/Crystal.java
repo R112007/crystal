@@ -10,6 +10,7 @@ import crystal.audio.CMusics;
 import crystal.aviation.CrystalAviationSystemCore;
 import crystal.aviation.SatelliteManager;
 import crystal.content.*;
+import crystal.entities.HandEntityGroup;
 import crystal.content.hzr.HZRBlocks;
 import crystal.core.*;
 import crystal.editor.MagicWaves;
@@ -93,6 +94,7 @@ public class Crystal extends Mod {
         GongFas.load();
         FaBaos.load();
         EntityRegistry.register();
+        HandEntityGroup.init();
         CStyles.load();
         CItems.load();
         CEnvironment.load();
@@ -128,7 +130,10 @@ public class Crystal extends Mod {
         Vars.renderer.maxZoom = 25f;
         if (CVars.debug)
             loadlog();
-        showwelcome();
+        // 实机自动测试需要无遮挡画面，仅在显式传入测试参数时跳过欢迎弹窗。
+        if (!Boolean.getBoolean("crystal.handTest")) {
+            showwelcome();
+        }
         if (CSettings.instance.hasPlayerName()) {
             CVars.playerName = CSettings.instance.getPlayerName();
         }
@@ -205,6 +210,7 @@ public class Crystal extends Mod {
             BlackHoleRenderer.init();
             FaBaoHUD.init();
             SkillHUD.init();
+            HandControlHUD.init();
             ScrollUI.init();
             CIcons.load();
             CSettings.load();
