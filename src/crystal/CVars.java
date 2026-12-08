@@ -5,7 +5,7 @@ import crystal.util.PlotBundle;
 
 public class CVars {
     public static int maxVersion = 160;
-    public static boolean debug = true;
+    public static boolean debug = false;
     public static boolean chooseNewRoad = false;
     public static UI cui = new UI();
     public static String modName = "crystal";

@@ -1,6 +1,7 @@
 package crystal.content;
 
 import arc.graphics.Color;
+import crystal.entities.bullet.TornadoBulletType;
 import crystal.graphics.CPal;
 import mindustry.content.Fx;
 import mindustry.content.StatusEffects;
@@ -13,6 +14,13 @@ import mindustry.entities.part.ShapePart;
 import mindustry.graphics.Pal;
 
 public class CBullets {
+  public static TornadoBulletType tornadoBullet = new TornadoBulletType() {
+    {
+      shootEffect = CFx.tornadoShoot;
+      smokeEffect = Fx.none;
+    }
+  };
+
   public static BulletType qianfengbullet = new BasicBulletType(3, 25) {
     {
       width = 7f;

@@ -10,10 +10,10 @@ import crystal.audio.CMusics;
 import crystal.aviation.CrystalAviationSystemCore;
 import crystal.aviation.SatelliteManager;
 import crystal.content.*;
-import crystal.entities.HandEntityGroup;
 import crystal.content.hzr.HZRBlocks;
 import crystal.core.*;
 import crystal.editor.MagicWaves;
+import crystal.entities.HandEntityGroup;
 import crystal.entities.shentong.FaTianXiangDi;
 import crystal.entities.shentong.ShenTong;
 import crystal.entities.shentong.ThunderSkyBlade;
@@ -29,6 +29,7 @@ import crystal.gen.EntityRegistry;
 import crystal.graphics.BlackHoleRenderer;
 import crystal.mod.ClassMapLoader;
 import crystal.net.CCall;
+import crystal.test.Test3;
 import crystal.ui.*;
 import crystal.ui.dialogs.CPlanetDialog;
 import crystal.util.DLog;
@@ -112,6 +113,7 @@ public class Crystal extends Mod {
         if (CVars.debug)
             Test.load();
         Test2.load();
+        Test3.load();
         CLoadouts.load();
         CWeather.load();
         CPlanets.load();
@@ -131,7 +133,7 @@ public class Crystal extends Mod {
         if (CVars.debug)
             loadlog();
         // 实机自动测试需要无遮挡画面，仅在显式传入测试参数时跳过欢迎弹窗。
-        if (!Boolean.getBoolean("crystal.handTest")) {
+        if (!Test3.autoTestEnabled()) {
             showwelcome();
         }
         if (CSettings.instance.hasPlayerName()) {

@@ -1,8 +1,10 @@
 package crystal.entities.comp;
 
 import arc.Core;
+import arc.graphics.Blending;
 import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.TextureRegion;
+import arc.graphics.gl.Shader;
 import arc.math.Angles;
 import arc.math.Interp;
 import arc.math.Mathf;
@@ -1170,24 +1172,47 @@ public abstract class HandEntityComp implements Unitc, MindustryXc {
     public void draw() {
         float oldZ = Draw.z();
         try {
-            // 单位渲染管线可能遗留黑色混合色；机械手必须自行清除，否则贴图只会显示成黑色轮廓。
+            // 单位渲染管线可能遗留混合色或特殊混合模式；机械手必须自行恢复
+            // 标准绘制状态，否则透明背景和贴图颜色会被前一个单位污染成黑色轮廓。
             Draw.mixcol();
+            Draw.blend(Blending.normal);
+            Draw.alpha(1f);
             // 每个阶段单独提交批次，避免同一贴图的阴影和本体因批量排序而颠倒覆盖。
-            Draw.z(HAND_SHADOW_LAYER);
-            drawArms(true);
-            drawPalm(true);
-            drawFingers(true);
-            Draw.flush();
+            if (!Boolean.getBoolean("crystal.handNoShadow")) {
+                Draw.z(HAND_SHADOW_LAYER);
+                drawArms(true);
+                drawPalm(true);
+                drawFingers(true);
+                Draw.flush();
+            }
 
             Draw.z(HAND_HELD_LAYER);
             drawHeldBuilding();
             Draw.flush();
 
-            Draw.z(HAND_BODY_LAYER);
-            drawArms(false);
-            drawPalm(false);
-            drawFingers(false);
-            Draw.flush();
+            // 实体绘制可能继承前一个单位遗留的自定义 shader。shader 不能在排序期间
+            // 直接切换，因此把本体作为独立的延迟绘制请求提交，并在请求内恢复默认
+            // shader；请求结束后再还原原 shader，避免污染后续单位。
+            Draw.draw(HAND_BODY_LAYER, () -> {
+                Shader previousShader = Draw.getShader();
+                try {
+                    Draw.shader();
+                    Draw.mixcol();
+                    Draw.blend(Blending.normal);
+                    Draw.alpha(1f);
+                    drawArms(false);
+                    drawPalm(false);
+                    drawFingers(false);
+                    if (Boolean.getBoolean("crystal.handDiagMarkers")) {
+                        Draw.color(1f, 0f, 0f, 1f);
+                        Draw.rect(Core.atlas.white(), x + 28f, y, 16f, 16f, 0f);
+                        Draw.color();
+                    }
+                    Draw.flush();
+                } finally {
+                    Draw.shader(previousShader);
+                }
+            });
         } finally {
             Draw.reset();
             Draw.z(oldZ);
@@ -1815,13 +1840,14 @@ public abstract class HandEntityComp implements Unitc, MindustryXc {
         float brightness = Math.max(red, Math.max(green, blue));
         if (brightness < 0.001f) {
             // 纯黑队伍没有可恢复的色相，使用中性钢灰色保证机械手至少可见。
-            Draw.color(0.82f, 0.86f, 0.9f, 1f);
+            Draw.color(1f, 1f, 1f, 1f);
             return;
         }
 
         float normalize = 1f / brightness;
         float strength = Mathf.clamp(handType.teamTintStrength);
-        float neutral = 0.82f;
+        // 不主动压暗原贴图；暗色队伍只影响色相，金属主体仍保持原始明度。
+        float neutral = 1f;
         Draw.color(
                 Mathf.lerp(neutral, red * normalize, strength),
                 Mathf.lerp(neutral, green * normalize, strength),
@@ -1848,6 +1874,7 @@ public abstract class HandEntityComp implements Unitc, MindustryXc {
 
     /** 返回可直接提交给 Draw 的有效区域，防止单个缺失部件导致整只手不可见。 */
     private TextureRegion textureOrWhite(TextureRegion region) {
+        if (Boolean.getBoolean("crystal.handWhiteTextures")) return Core.atlas.white();
         return region != null && region.found() ? region : Core.atlas.white();
     }
 
@@ -1857,7 +1884,8 @@ public abstract class HandEntityComp implements Unitc, MindustryXc {
 
         drawDiagnosticLogged = true;
         Log.info(
-                "[机械手绘制] 类型=@ 位置=(@, @) 手掌=@ 胳膊=@ 指关节=@",
+                "[机械手绘制] 类型=@ 位置=(@, @) 手掌=@ 胳膊=@ 指关节=@ "
+                        + "绘色=(@, @, @, @) 阴影关闭=@ shader=@",
                 type == null ? "null" : type.getClass().getName(),
                 x,
                 y,
@@ -1865,7 +1893,13 @@ public abstract class HandEntityComp implements Unitc, MindustryXc {
                 handType != null && handType.armRegion != null && handType.armRegion.found(),
                 handType != null
                         && handType.fingerJointRegion != null
-                        && handType.fingerJointRegion.found());
+                        && handType.fingerJointRegion.found(),
+                Draw.getColor().r,
+                Draw.getColor().g,
+                Draw.getColor().b,
+                Draw.getColor().a,
+                Boolean.getBoolean("crystal.handNoShadow"),
+                Draw.getShader());
     }
 
     private int safeArmCount() {

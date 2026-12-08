@@ -80,7 +80,8 @@ public class HandUnitType extends UnitType {
     /**
      * 是否使用队伍颜色为贴图着色；若贴图本身已有完整配色，可关闭。
      */
-    public boolean teamTintTextures = true;
+    // 美术贴图已经包含金属明暗和配色，默认按原图显示，避免队伍色再次相乘后整体发暗。
+    public boolean teamTintTextures = false;
     /**
      * 队伍色与中性金属色的混合比例；保留阵营辨识度的同时避免暗色队伍压黑主体。
      */
@@ -210,7 +211,10 @@ public class HandUnitType extends UnitType {
      */
     private TextureRegion findPartRegion(String name, TextureRegion generated) {
         TextureRegion found = Core.atlas.find(name);
-        if (found != null && found.found()) return found;
+        if (!Boolean.getBoolean("crystal.handGeneratedTextures")
+                && found != null && found.found()) {
+            return found;
+        }
         if (generated != null && generated.found()) return generated;
 
         if (fallbackRegion == null || !fallbackRegion.found()) {
